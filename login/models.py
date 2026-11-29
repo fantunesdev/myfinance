@@ -106,6 +106,16 @@ class RecoveryCode(models.Model):
     digest = models.CharField(max_length=64)
 
 
+class TrustedBrowser(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    token_digest = models.CharField(max_length=64, unique=True)
+    credential_stamp = models.CharField(max_length=64)
+    description = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+
+
 class AccountEmailDelivery(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     kind = models.CharField(max_length=12)

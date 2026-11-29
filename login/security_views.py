@@ -1,4 +1,3 @@
-import secrets
 import time
 from functools import wraps
 from urllib.parse import quote
@@ -6,7 +5,6 @@ from urllib.parse import quote
 import segno
 from django import forms
 from django.contrib import messages
-from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import HttpResponseBadRequest
@@ -14,14 +12,13 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
-from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
-from login.models import RecoveryCode, TwoFactorDevice, User
 from login import security
+from login.models import RecoveryCode, TrustedBrowser, TwoFactorDevice, User
 
 
 class CodeForm(forms.Form):
@@ -40,6 +37,10 @@ class ReauthenticationForm(CodeForm):
     )
 
 
+class LoginChallengeForm(CodeForm):
+    trust_browser = forms.BooleanField(label='Confiar neste navegador por 30 dias', required=False)
+
+
 def require_recent(view):
     @wraps(view)
     @login_required
@@ -48,7 +49,7 @@ def require_recent(view):
             match = request.resolver_match
             request.session['security_return'] = (
                 reverse('account_security')
-                if match and match.url_name == 'two_factor_manage'
+                if match and match.url_name in ('two_factor_manage', 'trusted_browser_revoke')
                 else request.get_full_path()
             )
             return redirect('security_reauthenticate')
@@ -87,7 +88,7 @@ def challenge(request):
         request.session.pop('pending_mfa', None)
         messages.error(request, 'A confirmação expirou. Entre novamente.')
         return redirect('login_user')
-    form = CodeForm(request.POST if request.method == 'POST' else None)
+    form = LoginChallengeForm(request.POST if request.method == 'POST' else None)
     if request.method == 'POST' and form.is_valid():
         if security.verify_factor(user, form.cleaned_data['code'], ip=request.META.get('REMOTE_ADDR', '')):
             # Recheck the identity stamp after verifying to reject concurrent security changes.
@@ -95,7 +96,10 @@ def challenge(request):
             if constant_time_compare(user.get_session_auth_hash(), pending['stamp']):
                 request.session.pop('pending_mfa', None)
                 security.finish_login(request, user, pending['backend'], google=pending.get('google', False))
-                return redirect(safe_destination(request, pending.get('destination')))
+                response = redirect(safe_destination(request, pending.get('destination')))
+                if form.cleaned_data['trust_browser']:
+                    security.remember_browser(request, response, user)
+                return response
         form.add_error(
             'code', 'Código inválido, já utilizado ou temporariamente bloqueado. Aguarde antes de tentar novamente.'
         )
@@ -162,8 +166,36 @@ def overview(request):
         {
             'recovery_codes_remaining': RecoveryCode.objects.filter(user=request.user).count(),
             'linked_accounts': request.user.social_auth.filter(provider='google-oauth2'),
+            'trusted_browsers': TrustedBrowser.objects.filter(
+                user=request.user, expires_at__gt=timezone.now(),
+                credential_stamp=security.browser_stamp(request.user),
+            ).order_by('-last_used_at'),
+            'current_browser': security.trusted_browser(request, request.user),
         },
     )
+
+
+@never_cache
+@require_POST
+@require_recent
+def revoke_browser(request):
+    browsers = TrustedBrowser.objects.filter(user=request.user)
+    target = request.POST.get('browser')
+    if target != 'all':
+        if (
+            not target or not target.isascii() or not target.isdigit()
+            or len(target) > 19 or int(target) > 2**63 - 1
+        ):
+            return HttpResponseBadRequest('Navegador inválido.')
+        browsers = browsers.filter(pk=int(target))
+    current = security.trusted_browser(request, request.user)
+    clear_cookie = current and (target == 'all' or str(current.pk) == target)
+    browsers.delete()
+    messages.success(request, 'Confiança revogada. O próximo login exigirá o segundo fator.')
+    response = redirect('account_security')
+    if clear_cookie:
+        response.delete_cookie(security.TRUSTED_BROWSER_COOKIE, path='/', samesite='Lax')
+    return response
 
 
 @never_cache

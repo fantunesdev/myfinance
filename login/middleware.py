@@ -36,7 +36,7 @@ class TwoFactorSessionMiddleware:
         if user and user.is_authenticated and user.two_factor_enabled and request.session.get('mfa_version') != user.security_version:
             backend = request.session.get('_auth_user_backend', 'django.contrib.auth.backends.ModelBackend')
             logout(request)
-            security.begin_login(request, user, backend)
+            security.begin_login(request, user, backend, allow_trusted=False)
             if request.path.startswith('/api/'):
                 return JsonResponse({'detail': 'Confirme o segundo fator no login.'}, status=403)
             return redirect('two_factor_challenge')

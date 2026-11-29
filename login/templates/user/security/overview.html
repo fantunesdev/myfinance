@@ -35,7 +35,7 @@
     <div class="box-header"><h3 class="box-title">Autenticação em duas etapas</h3></div>
     <div class="box-body">
         <p>{% if user.two_factor_enabled %}Ativada. {{ recovery_codes_remaining }} códigos de recuperação disponíveis.{% else %}Desativada.{% endif %}</p>
-        <p>Use um aplicativo autenticador. O código será solicitado depois da senha ou do Google.</p>
+        <p>Use um aplicativo autenticador. O código será solicitado depois da senha ou do Google, exceto em navegadores confiáveis dentro da validade.</p>
         <a data-profile-modal class="btn btn-primary" href="{% url 'two_factor_setup' %}">{% if user.two_factor_enabled %}Substituir autenticador{% else %}Configurar autenticador{% endif %}</a>
         {% if user.two_factor_enabled %}
         <form data-profile-async method="post" action="{% url 'two_factor_manage' %}">
@@ -46,6 +46,27 @@
             <button class="btn" name="action" value="disable" type="submit">Desativar 2FA</button>
         </form>
         {% endif %}
+    </div>
+</div>
+<div class="box box-primary">
+    <div class="box-header"><h3 class="box-title">Navegadores confiáveis</h3></div>
+    <div class="box-body">
+        <p>Após confirmar o 2FA no login, você pode confiar no navegador por 30 dias. Use essa opção somente em dispositivos pessoais. A senha ou o Google continuam obrigatórios.</p>
+        {% for browser in trusted_browsers %}
+        <div>
+            <p>{{ browser.description }}{% if current_browser.pk == browser.pk %} — Este navegador{% endif %}</p>
+            <p>Último acesso: {{ browser.last_used_at|date:"d/m/Y H:i" }}. Válido até {{ browser.expires_at|date:"d/m/Y H:i" }}.</p>
+            <form method="post" action="{% url 'trusted_browser_revoke' %}">
+                {% csrf_token %}<button class="btn" name="browser" value="{{ browser.pk }}" type="submit">Revogar confiança</button>
+            </form>
+        </div>
+        {% empty %}<p>Nenhum navegador confiável cadastrado.</p>{% endfor %}
+        {% if trusted_browsers %}
+        <form method="post" action="{% url 'trusted_browser_revoke' %}">
+            {% csrf_token %}<button class="btn" name="browser" value="all" type="submit">Revogar todos os navegadores</button>
+        </form>
+        {% endif %}
+        <p>A revogação exige confirmação recente de identidade e vale para os próximos logins. Ações sensíveis continuam exigindo uma nova confirmação do segundo fator.</p>
     </div>
 </div>
 </div></section></div>

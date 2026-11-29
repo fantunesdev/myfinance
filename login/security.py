@@ -16,7 +16,51 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django_otp.oath import TOTP
 
-from login.models import RecoveryCode, TwoFactorDevice, User
+from login.models import RecoveryCode, TrustedBrowser, TwoFactorDevice, User
+
+TRUSTED_BROWSER_COOKIE = '__Host-myfinance_trusted_browser'
+TRUSTED_BROWSER_AGE = 30 * 24 * 60 * 60
+
+
+def browser_digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def browser_stamp(user):
+    # Bind trust to both password and security version without storing either.
+    return browser_digest(user.get_session_auth_hash())
+
+
+def trusted_browser(request, user):
+    token = request.COOKIES.get(TRUSTED_BROWSER_COOKIE, '')
+    if len(token) != 43:
+        return None
+    return TrustedBrowser.objects.filter(
+        user=user, token_digest=browser_digest(token), credential_stamp=browser_stamp(user),
+        expires_at__gt=timezone.now(),
+    ).first()
+
+
+def remember_browser(request, response, user):
+    """Issue trust only immediately after a successful login factor challenge."""
+    token = secrets.token_urlsafe(32)
+    with transaction.atomic():
+        current = User.objects.select_for_update().get(pk=user.pk)
+        if not current.two_factor_enabled or browser_stamp(current) != browser_stamp(user):
+            return
+        previous = trusted_browser(request, current)
+        if previous:
+            previous.delete()
+        TrustedBrowser.objects.filter(user=current, expires_at__lte=timezone.now()).delete()
+        TrustedBrowser.objects.create(
+            user=current, token_digest=browser_digest(token), credential_stamp=browser_stamp(current),
+            description=request.META.get('HTTP_USER_AGENT', 'Navegador')[:200] or 'Navegador',
+            expires_at=timezone.now() + timedelta(seconds=TRUSTED_BROWSER_AGE),
+        )
+    response.set_cookie(
+        TRUSTED_BROWSER_COOKIE, token, max_age=TRUSTED_BROWSER_AGE,
+        secure=True, httponly=True, samesite='Lax', path='/',
+    )
 
 
 def cipher():
@@ -100,24 +144,29 @@ def verify_factor(user, value, *, ip='', enrollment=False):
         return accepted
 
 
-def mark_session(request, user, *, google=False):
+def mark_session(request, user, *, google=False, factor_verified=True):
     request.session['mfa_version'] = user.security_version
-    request.session['mfa_verified_at'] = time.time()
-    request.session['reauthenticated_at'] = time.time()
+    request.session['mfa_verified_at'] = time.time() if factor_verified else 0
+    request.session['reauthenticated_at'] = time.time() if factor_verified else 0
     request.session['inactivity_browser_id'] = secrets.token_urlsafe(24)
     if google:
         request.session['google_reauthenticated'] = {'user': str(user.pk), 'at': time.time()}
 
 
-def finish_login(request, user, backend, *, google=False):
+def finish_login(request, user, backend, *, google=False, factor_verified=True):
     request.session.pop('pending_mfa', None)
     login(request, user, backend=backend)
-    mark_session(request, user, google=google)
+    mark_session(request, user, google=google, factor_verified=factor_verified)
 
 
-def begin_login(request, user, backend, *, google=False, destination='/'):
+def begin_login(request, user, backend, *, google=False, destination='/', allow_trusted=True):
     if not user.two_factor_enabled:
         finish_login(request, user, backend, google=google)
+        return False
+    browser = trusted_browser(request, user) if allow_trusted else None
+    if browser:
+        TrustedBrowser.objects.filter(pk=browser.pk).update(last_used_at=timezone.now())
+        finish_login(request, user, backend, google=google, factor_verified=False)
         return False
     if request.user.is_authenticated:
         from django.contrib.auth import logout
@@ -158,8 +207,9 @@ def security_changed(user, request=None, event='security_changed', reason=''):
     SecurityAuditEvent.objects.create(user=user, kind=event, reason=reason[:240])
     user.security_version += 1
     user.save(update_fields=['security_version'])
+    TrustedBrowser.objects.filter(user=user).delete()
     if apps.is_installed('oauth2_provider'):
-        from oauth2_provider.models import AccessToken, RefreshToken, Grant
+        from oauth2_provider.models import AccessToken, Grant, RefreshToken
 
         RefreshToken.objects.filter(user=user).delete()
         AccessToken.objects.filter(user=user).delete()

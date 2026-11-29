@@ -67,13 +67,36 @@ cada cinco minutos no Redis. Falha no cache ou na chave não libera acesso.
 Contas sem 2FA continuam usando senha ou Google. Contas com 2FA seguem:
 
 ```text
-Senha ou Google → Código do autenticador ou de recuperação → Sessão completa
+Senha ou Google → Navegador confiável válido OU código do autenticador/recuperação → Sessão completa
 ```
 
 O desafio intermediário dura cinco minutos e não cria uma sessão autenticada.
 Mudanças de senha ou versão de segurança invalidam desafios pendentes. A sessão
 é renovada após a validação, incluindo o identificador do logout por inatividade.
-O Google não dispensa o segundo fator local do MyFinance.
+O Google segue a mesma política de segundo fator local do MyFinance.
+
+Após validar o código no login, a opção **Confiar neste navegador por 30 dias**
+salva uma credencial aleatória de 256 bits em cookie `__Host-`, `Secure`,
+`HttpOnly` e `SameSite=Lax`, sem domínio e com caminho `/`. O recurso exige
+HTTPS, inclusive para testar a persistência em um navegador de desenvolvimento.
+O banco guarda somente o hash SHA-256 do token, sua conta, uma impressão
+criptográfica da versão de segurança e senha, datas e a descrição do navegador.
+Essa descrição serve apenas para identificação na tela; não autentica o acesso.
+Nenhum MAC, IP ou fingerprint é usado para dispensar o segundo fator.
+
+A validade é fixa, sem renovação automática a cada login. A confiança vale para
+o navegador e perfil que receberam o cookie; outro navegador, janela anônima ou
+limpeza de cookies exige o código. Logout preserva a confiança, mas nunca
+substitui a senha ou o Google. O acesso por navegador confiável não conta como
+verificação recente de segundo fator para ações sensíveis.
+
+Em **Segurança da conta → Navegadores confiáveis**, é possível consultar os
+acessos e revogar um ou todos, após confirmar a identidade. A revogação vale
+para os próximos logins e não encerra sessões já abertas. Alterações de
+segurança removem todas as confianças; mudança ou recuperação de senha também
+invalida os tokens pela impressão criptográfica. Um cookie copiado pode ser
+usado até sua expiração ou revogação, portanto não marque a opção em aparelhos
+compartilhados. Tokens de navegador não dispensam o OTP na API por JWT.
 
 Alterações sensíveis exigem confirmação recente, de até cinco minutos. Com
 senha local, confirme senha e segundo fator; com conta exclusivamente Google,
@@ -84,7 +107,7 @@ e reenviada após confirmar a identidade.
 
 Desativar o 2FA exige uma sessão recente e um código válido. A recuperação de
 senha por e-mail mantém o 2FA e seus códigos; ela não substitui o segundo fator.
-Não há dispensa por navegador lembrado nesta versão.
+Navegadores lembrados não dispensam essa confirmação para ações sensíveis.
 
 ## API e automações
 
@@ -131,6 +154,7 @@ Atualize os repositórios MyFinance e Docker e reconstrua a imagem para instalar
 `django-otp` e `segno`. A migração `login.0009` adiciona os campos de identidade e
 as tabelas de autenticador, códigos, auditoria e mensagens de confirmação. O
 worker existente `password-reset-email` passa a processar também essas mensagens.
+Execute também a migração `login.0011`, que cria os registros de navegadores confiáveis.
 
 Antes de permitir ativação de autenticadores em produção, gere uma chave
 exclusiva para esse ambiente, em uma máquina administrativa confiável:
