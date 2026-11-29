@@ -171,7 +171,7 @@ myfinance/
 O ambiente Docker usado para rodar a aplicacao fica em outro repositorio local:
 
 ```text
-/home/fernando/git/dev/docker/
+/home/fernando/git/dev/docker_myfinance/
 |-- docker-compose.yml
 |-- Dockerfile
 |-- nginx/
@@ -215,7 +215,7 @@ No repositorio Docker, essas variaveis sao expostas com prefixos como `MYFIN_` e
 
 ## Rodando com Docker
 
-O fluxo principal de execucao fica no repositorio `/home/fernando/git/dev/docker`.
+O fluxo principal de execucao fica no repositorio `/home/fernando/git/dev/docker_myfinance`.
 
 1. Garanta que o repositorio `myfinance` esteja disponivel dentro da pasta raiz do Docker, como `./myfinance`.
 2. Crie o `.env` do Docker com as variaveis usadas no `docker-compose.yml`.

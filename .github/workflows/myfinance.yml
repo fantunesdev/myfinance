@@ -45,7 +45,7 @@ jobs:
         run: '[[ "$INFRA_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "Configure MYFINANCE_INFRA_REF com o SHA da infraestrutura"; exit 1; }'
       - uses: actions/checkout@v4
         with:
-          repository: fantunesdev/docker
+          repository: fantunesdev/docker_myfinance
           ref: ${{ vars.MYFINANCE_INFRA_REF }}
           token: ${{ secrets.MYFINANCE_INFRA_TOKEN || github.token }}
           path: infra

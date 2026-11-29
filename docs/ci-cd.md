@@ -27,6 +27,6 @@ Esta atualização não exige novas migrações dos modelos da aplicação; aind
 
 As instruções completas de instalação, permissões, variáveis, recuperação e
 limites estão em `deploy/README.md` no repositório
-[`fantunesdev/docker`](https://github.com/fantunesdev/docker/blob/main/deploy/README.md).
+[`fantunesdev/docker_myfinance`](https://github.com/fantunesdev/docker_myfinance/blob/main/deploy/README.md).
 Consulte a revisão fixada em `MYFINANCE_INFRA_REF` para obter as instruções
 correspondentes ao pipeline instalado.
