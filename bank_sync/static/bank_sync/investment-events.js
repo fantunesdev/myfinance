@@ -68,11 +68,11 @@ const reconciliationHelp = {
     overview: `Esta tela confere o caminho do dinheiro: como ele entrou no caixa e em qual ativo foi aplicado. O caixa é o controle interno dessas entradas e saídas, não uma nova conta bancária.\n\nA revisar reúne pendências; Histórico reúne eventos registrados, vinculados ou ignorados; Extrato bancário mostra comprovantes para conferir débitos e créditos. Os contadores representam registros, não dinheiro.\n\nUm ativo pode já estar incluído no patrimônio por uma avaliação de saldo e ainda ter sua compra pendente no histórico. Conciliar documenta essa operação.`,
     collect: `Busca na Pluggy os eventos e comprovantes disponíveis e agenda seu processamento. A cobertura depende do que a instituição fornece: uma operação pode aparecer no banco e ainda não ter chegado aqui.\n\nDados incompletos continuam para revisão. Esta consulta de movimentações não substitui as avaliações independentes conferidas no produto.`,
     process: `Usa os dados já recebidos, sem consultar novamente a Pluggy. Tenta vincular registros existentes e registrar operações com informações completas e correspondência inequívoca.\n\nPode criar lançamentos financeiros comprovados; não é apenas uma simulação. Origem de dinheiro ausente, informações conflitantes e mais de uma correspondência mantêm a operação pendente.`,
-    group: `Use quando um único débito bancário paga várias compras. Exemplo: uma compra de R$ 600 e outra de R$ 400 pagas por um único débito de R$ 1.000. Cada compra continua no seu ativo; somente o comprovante é compartilhado.\n\nO checkbox seleciona esta compra e não abre outra lista. Abra as outras compras exibidas e marque o checkbox delas também. São necessárias pelo menos duas compras da mesma liquidação.\n\nDuas origens de dinheiro financiando uma única compra não são um grupo de compras: nesse caso, use Adicionar origem. Se não houver outra compra elegível na lista exibida, não existe outra operação disponível ali para agrupar.`,
+    group: `Use quando um único débito bancário paga várias compras. Exemplo: uma compra de R$ 600 e outra de R$ 400 pagas por um único débito de R$ 1.000. Cada compra continua no seu ativo; somente o comprovante é compartilhado.\n\nMarque o checkbox para abrir a lista de compras possíveis. Esta compra já fica selecionada; marque na lista as outras que compartilham o débito. As opções são compras pendentes da mesma data, na página exibida, com pelo menos um comprovante bancário em comum. Essa compatibilidade não comprova sozinha a liquidação: confira os documentos. São necessárias pelo menos duas compras.\n\nDuas origens de dinheiro financiando uma única compra não são um grupo de compras: nesse caso, use Adicionar origem. Se não houver outra compra elegível na lista exibida, o checkbox fica desabilitado e o motivo aparece ao lado. Se houver outras páginas, consulte-as; a seleção é feita com as compras da página atual.`,
     transfer: `Selecione as duas pontas comprovadas de uma transferência de custódia: saída e entrada do mesmo ativo. Isso documenta a mudança de custódia sem criar um novo aporte externo. Uma ponta sozinha não forma a operação completa.`,
     funding: `São as entradas no caixa que financiaram a compra. Exemplo: R$ 950 de resgate e R$ 50 de provento financiam uma compra de R$ 1.000.\n\nUse Adicionar origem quando houver mais de uma entrada. Distribua apenas os valores utilizados: a soma deve ser exatamente igual ao débito. Assim fica documentado como o dinheiro entrou no caixa e em qual ativo foi aplicado.`,
     'Como deseja resolver?': `Registrar operação cria os lançamentos de uma compra, resgate ou provento ainda não registrados. Exige comprovantes e, para compras, a origem do dinheiro.\n\nVincular a um lançamento existente associa o evento da Pluggy a uma operação já registrada, sem repeti-la. Uma avaliação de saldo não equivale ao registro da compra.\n\nIgnorar com justificativa encerra a pendência sem criar lançamentos e preserva o motivo. Eventos anteriores à abertura conciliada e alterações da fonte têm opções próprias para preservar os registros anteriores.`,
-    'Lançamentos do MyFinance': `Mostra movimentações já registradas para este investimento, do tipo esperado, até sete dias antes ou depois do evento. Alguns resgates históricos também podem corresponder ao investimento consolidado de origem.\n\nSe estiver vazio, não foi encontrado lançamento compatível nessa seleção: a operação pode não ter sido registrada, estar em outro título ou data, ou existir apenas como avaliação de saldo. Não é uma lista de todos os lançamentos do aplicativo.\n\nPara um evento novo cuja operação não foi registrada, use Registrar operação. Para eventos históricos, confira os registros anteriores antes de decidir pelo vínculo ou descarte justificado.`,
+    'Lançamentos do MyFinance': `Mostra movimentações já registradas para este investimento, do tipo esperado, até sete dias antes ou depois do evento. Alguns resgates históricos também podem corresponder ao investimento consolidado de origem.\n\nSe estiver vazio, não foi encontrado lançamento compatível nessa seleção: a operação pode não ter sido registrada, estar em outro título ou data, ou existir apenas como avaliação de saldo. Não é uma lista de todos os lançamentos do aplicativo.\n\nSem lançamentos compatíveis, a opção de vínculo fica desabilitada. Para um evento novo cuja operação não foi registrada, use Registrar operação. Para eventos históricos, confira os registros anteriores antes de decidir pelo vínculo ou descarte justificado.`,
     'Liquidação na conta bancária': `É o comprovante da saída ou entrada efetiva de dinheiro na conta. Em uma compra, selecione o débito que pagou a aplicação; em um resgate ou provento, selecione o crédito recebido. Não é a origem que financiou a compra.\n\nAs opções são comprovantes efetivados em reais, da conexão correspondente, até sete dias antes ou depois, com o sentido esperado e sem vínculo com outra conciliação. Na confirmação, os valores também precisam corresponder.\n\nSe estiver vazio, o comprovante pode não ter sido recebido, estar fora do período, pendente, em outra moeda ou já utilizado. Consulte a Pluggy e confira o extrato; não escolha outro comprovante apenas para preencher o formulário.`,
     'Entrada de origem': `É um crédito registrado no caixa, anterior ou do mesmo dia da compra, com valor ainda disponível. Pode vir de aporte, resgate ou provento.\n\nSe uma entrada esperada não aparece, pode estar sem registro no caixa, já ter sido utilizada ou ter data posterior à compra. Um título aparecer zerado não significa que o resgate foi registrado com sua entrada no caixa.\n\nConfira primeiro o registro do dinheiro de origem. Não crie um novo aporte externo para substituir um resgate ou provento ausente no histórico.`,
     'Valor utilizado (R$)': `Informe quanto desta entrada financiou a compra. O campo é obrigatório: em branco não significa usar tudo. Selecionar a origem define o limite disponível, mas não preenche o valor utilizado.\n\nSe utilizou tudo, informe o valor disponível; se utilizou parte, informe somente essa parcela. O restante continua disponível para outras operações. Cada origem deve ser selecionada uma única vez, e a soma precisa fechar exatamente o débito.`,
@@ -341,6 +341,11 @@ function bankForm(entry, body, details) {
     });
     body.append(form); refresh();
 }
+function compatiblePurchases(left, right) {
+    return left.id !== right.id && right.state === 'new' && right.kind === 'buy' && right.mapped !== false
+        && (left.facts.tradeDate || left.facts.date).slice(0, 10) === (right.facts.tradeDate || right.facts.date).slice(0, 10)
+        && left.cash_candidates.some(cash => right.cash_candidates.some(other => other.id === cash.id));
+}
 function reviewForm(event, body, data, details) {
     if (event.state === 'historical') body.append(el('p', 'Este evento é anterior ao saldo conciliado. Vincule-o a um registro existente para evitar uma nova aplicação sobre o mesmo dinheiro.', 'reconciliation-help'));
     else if (event.state === 'conflict') {
@@ -359,8 +364,20 @@ function reviewForm(event, body, data, details) {
         : event.state === 'historical' ? [['link', 'Vincular a um lançamento existente'], ['ignore', 'Ignorar com justificativa']]
         : [['link', 'Vincular a um lançamento existente'], ['apply', 'Registrar operação'], ['ignore', 'Ignorar com justificativa']];
     const action = choices(actions);
+    action.required = true;
+    const linkOption = action.querySelector('option[value="link"]');
+    if (linkOption && !event.candidates.length) {
+        linkOption.disabled = true;
+        linkOption.textContent += ' — sem lançamentos compatíveis';
+        if (event.state === 'historical') {
+            const placeholder = el('option', 'Selecione como deseja resolver');
+            placeholder.value = ''; placeholder.disabled = true; placeholder.selected = true;
+            action.prepend(placeholder);
+        }
+    }
     if (event.state === 'new' && !event.candidates.length && event.mapped !== false) action.value = 'apply';
     form.append(field(`${key}-action`, 'Como deseja resolver?', action));
+    if (linkOption?.disabled) form.append(el('p', 'Vínculo indisponível: não há lançamentos do tipo esperado para este investimento até sete dias antes ou depois do evento. Uma avaliação de saldo não é o registro da operação.', 'reconciliation-help'));
     const existingSection = section();
     const existing = multipleChoices(event.candidates.map(m => [String(m.id), `${date(m.date)} · ${movementKinds[m.type] || m.type} · ${amount(m.amount)}${m.legacy ? ` · ${m.investment__description} (registro consolidado)` : ''}${m.description ? ` · ${m.description.slice(0, 80)}` : ''}`]));
     existingSection.append(field(`${key}-existing`, 'Lançamentos do MyFinance', existing));
@@ -418,6 +435,11 @@ function reviewForm(event, body, data, details) {
     cancel.addEventListener('click', () => { details.open = false; });
     buttons.append(submit, cancel); form.append(buttons);
     let submitting = false;
+    let groupInput;
+    let purchaseSection;
+    let purchaseTotal;
+    const purchaseInputs = new Map();
+    const otherPurchases = event.kind === 'buy' ? (data.events || []).filter(other => compatiblePurchases(event, other)) : [];
     const refresh = () => {
         const applying = action.value === 'apply';
         const kind = classification.value || event.kind;
@@ -431,29 +453,61 @@ function reviewForm(event, body, data, details) {
         show(feeSection, applying && kind === 'buy' && grouped);
         groupHint.hidden = !applying || !transfer;
         groupHint.textContent = 'Selecione as duas pontas da transferência para registrar a operação conjunta.';
-        submit.disabled = submitting || (applying && transfer && !grouped) || (event.mapped === false && !['ignore', 'keep'].includes(action.value));
-        submit.textContent = { link: 'Vincular lançamento', apply: grouped ? `Confirmar ${selected.size} eventos selecionados` : 'Registrar operação', ignore: 'Ignorar evento', keep: 'Manter registros atuais' }[action.value];
+        if (groupInput) groupInput.checked = selected.has(event.id);
+        if (purchaseSection) {
+            show(purchaseSection, applying && selected.has(event.id));
+            for (const [id, input] of purchaseInputs) input.checked = selected.has(id);
+            purchaseTotal.textContent = `Compras selecionadas: ${amount([...selected.values()].reduce((sum, item) => sum + Number(item.facts.netAmount ?? item.facts.amount), 0))}. Confira a soma com o débito e os custos comprovados.`;
+        }
+        submit.disabled = submitting || !action.value || (applying && (transfer || (event.kind === 'buy' && groupInput?.checked)) && !grouped) || (event.mapped === false && !['ignore', 'keep'].includes(action.value));
+        submit.textContent = { link: 'Vincular lançamento', apply: grouped ? `Confirmar ${selected.size} eventos selecionados` : 'Registrar operação', ignore: 'Ignorar evento', keep: 'Manter registros atuais' }[action.value] || 'Selecione como deseja resolver';
     };
     contexts.set(event.id, { refresh, action });
-    action.addEventListener('change', refresh); classification.addEventListener('change', refresh);
+    action.addEventListener('change', () => {
+        if (action.value !== 'apply' && selected.has(event.id)) clearSelection();
+        refresh();
+    }); classification.addEventListener('change', refresh);
     if (event.state === 'new' && ['buy', 'transfer'].includes(event.kind) && event.mapped !== false) {
         const group = el('label', undefined, 'reconciliation-group');
         const input = el('input'); input.type = 'checkbox'; input.className = 'group-event'; input.dataset.id = event.id;
+        groupInput = input;
+        if (event.kind === 'buy') input.disabled = !otherPurchases.length;
         group.append(input, el('span', event.kind === 'buy' ? 'Agrupar com outras compras da mesma liquidação' : 'Selecionar esta ponta de uma transferência'));
         input.addEventListener('change', () => {
             if (input.checked) {
-                if (selected.size && [...selected.values()][0].kind !== event.kind) {
-                    input.checked = false; feedback('Agrupe apenas eventos da mesma natureza.', true); return;
+                if (selected.size && ([...selected.values()][0].kind !== event.kind || (event.kind === 'buy' && [...selected.values()].some(other => other.id !== event.id && !compatiblePurchases(event, other))))) {
+                    input.checked = false; feedback('Agrupe apenas compras da mesma data e com liquidação em comum, ou as pontas da mesma transferência.', true); return;
                 }
                 selected.set(event.id, event); action.value = 'apply';
-            } else selected.delete(event.id);
+            } else if (event.kind === 'buy') selected.clear();
+            else selected.delete(event.id);
             updateSelection();
         });
         const grouping = el('div', undefined, 'reconciliation-group-row');
         grouping.append(group, helpIcon(event.kind === 'buy' ? 'Agrupar compras' : 'Transferência', reconciliationHelp[event.kind === 'buy' ? 'group' : 'transfer']));
         body.append(grouping);
-        if (!(data.events || []).some(other => other.id !== event.id && other.state === 'new' && other.kind === event.kind && other.mapped !== false)) {
-            body.append(el('p', event.kind === 'buy' ? 'Não há outra compra elegível na lista exibida. O agrupamento exige pelo menos duas compras da mesma liquidação.' : 'A outra ponta da transferência não está disponível na lista exibida. As duas pontas são necessárias para confirmar o conjunto.', 'reconciliation-help'));
+        if (event.kind === 'buy') {
+            purchaseSection = section();
+            purchaseSection.className = 'reconciliation-purchase-list';
+            purchaseSection.append(el('legend', 'Compras para a mesma liquidação'), el('p', 'Esta compra já está selecionada. Marque as outras compras que foram pagas pelo mesmo débito. A lista mostra possibilidades; confira o comprovante antes de confirmar.', 'reconciliation-help'));
+            const options = el('div', undefined, 'reconciliation-choices');
+            for (const other of otherPurchases) {
+                const label = el('label', undefined, 'reconciliation-choice');
+                const checkbox = el('input'); checkbox.type = 'checkbox'; checkbox.dataset.groupPurchase = other.id;
+                label.append(checkbox, el('span', `${date(other.facts.tradeDate || other.facts.date)} · ${other.titles.join(', ')} · ${amount(other.facts.netAmount ?? other.facts.amount)}`));
+                checkbox.addEventListener('change', () => {
+                    if (checkbox.checked) {
+                        selected.set(event.id, event); selected.set(other.id, other); action.value = 'apply';
+                    } else selected.delete(other.id);
+                    updateSelection();
+                });
+                purchaseInputs.set(other.id, checkbox); options.append(label);
+            }
+            purchaseTotal = el('p', undefined, 'reconciliation-help'); purchaseTotal.setAttribute('role', 'status');
+            purchaseSection.append(options, purchaseTotal); body.append(purchaseSection);
+        }
+        if (event.kind === 'buy' ? !otherPurchases.length : !(data.events || []).some(other => other.id !== event.id && other.state === 'new' && other.kind === event.kind && other.mapped !== false)) {
+            body.append(el('p', event.kind === 'buy' ? 'Agrupamento indisponível: não há outra compra da mesma data com comprovante bancário em comum na lista exibida. São necessárias pelo menos duas compras da mesma liquidação.' : 'A outra ponta da transferência não está disponível na lista exibida. As duas pontas são necessárias para confirmar o conjunto.', 'reconciliation-help'));
         }
     }
     if (event.mapped === false) body.append(el('p', 'O investimento ainda precisa ser associado ao cadastro correto antes de vincular ou registrar a operação.', 'reconciliation-help'));

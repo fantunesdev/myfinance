@@ -145,3 +145,7 @@
 .reconciliation-tooltip[hidden] { display: none; }
 .reconciliation-tooltip > strong { display: block; font-size: 14px; }
 .reconciliation-tooltip-paragraph { display: block; margin-top: 10px; }
+
+.reconciliation-purchase-list { border: 1px solid #555; border-radius: 5px; padding: 12px; margin: 8px 0 16px; min-width: 0; }
+.reconciliation-purchase-list legend { padding: 0 5px; font-size: 13px; font-weight: 600; }
+.reconciliation-group input:disabled { cursor: not-allowed; }
