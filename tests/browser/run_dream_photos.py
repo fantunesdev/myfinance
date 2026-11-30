@@ -320,7 +320,7 @@ def run():
                     expect(page.get_by_text(label, exact=False)).to_be_visible()
                 expect(page.get_by_text('Data de Conclusão:', exact=False)).to_have_count(0)
                 show_dream('completed')
-                expect(page.get_by_text('Valor Economizado:', exact=False)).to_contain_text('R$ 10.000,00')
+                expect(page.get_by_text('Valor Economizado:', exact=True).locator('..')).to_contain_text('R$ 10.000,00')
                 expect(page.get_by_text('Data de Conclusão:', exact=False)).to_be_visible()
                 for label in ['Valor Restante:', 'Progresso:', 'Meses Restantes:', 'Valor das Parcelas:']:
                     expect(page.get_by_text(label, exact=False)).to_have_count(0)

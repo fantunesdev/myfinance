@@ -1,6 +1,5 @@
 from datetime import date
 
-from clients.transaction_classifier.transaction_classifier import TransactionClassifierClient
 from dateutil.relativedelta import relativedelta
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -8,6 +7,9 @@ from django.db import transaction as db_transaction
 from django.shortcuts import redirect
 from django.utils.decorators import method_decorator
 from django.utils.timezone import now
+
+from clients.transaction_classifier.transaction_classifier import TransactionClassifierClient
+from statement.access import visible_card_numbers
 from statement.forms.core.transaction import TransactionExpenseForm, TransactionForm, TransactionRevenueForm
 from statement.forms.general_forms import NavigationForm, UploadFileForm
 from statement.models import AppConfig, CardNumber, Transaction
@@ -19,8 +21,8 @@ from statement.services.core.notification import NotificationService
 from statement.services.core.subcategory import SubcategoryService
 from statement.services.core.transaction import TransactionService
 from statement.utils.datetime import DateTimeUtils
+from statement.utils.transaction_provenance import transaction_sources
 from statement.views.base_view import BaseView
-from statement.access import visible_card_numbers
 
 
 class TransactionView(BaseView):
@@ -351,7 +353,11 @@ class TransactionView(BaseView):
     def _add_context_on_templatetags(self, request, instance):
         card_numbers_qs = visible_card_numbers(request.user)
         card_numbers = list(card_numbers_qs.values('id', 'number', 'name', 'card_id', 'home_screen'))
-        return {'card_numbers_json': card_numbers}
+        return {
+            'card_numbers_json': card_numbers,
+            'transaction_sources': transaction_sources(instance, request.user)
+            if self._context in {'detail', 'delete'} else [],
+        }
 
     def _set_specific_context(self, instances, year, month, **kwargs):
         # Calcula o valor total para o conjunto renderizado (de forma eficiente quando possível)

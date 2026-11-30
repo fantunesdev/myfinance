@@ -1,10 +1,11 @@
-<section class="dream-documents" aria-labelledby="dream-documents-title">
-    <div class="dream-photo-heading">
-        <h3 id="dream-documents-title">Documentos</h3>
+<section class="dream-documents {% if card_layout %}box box-primary transaction-detail-panel transaction-detail-extra{% endif %}" aria-labelledby="dream-documents-title">
+    <div class="dream-photo-heading {% if card_layout %}box-header{% endif %}">
+        <h3 id="dream-documents-title" {% if card_layout %}class="box-title"{% endif %}>Documentos</h3>
         <button type="button" class="btn dream-photo-add" data-document-add aria-label="Adicionar documentos" title="Adicionar documentos" aria-expanded="{% if document_form.errors %}true{% else %}false{% endif %}" aria-controls="dream-document-upload">
             <i class="fa-solid fa-plus" aria-hidden="true"></i>
         </button>
     </div>
+    {% if card_layout %}<div class="box-body">{% endif %}
     <form method="post" enctype="multipart/form-data" action="{% url 'upload_dream_documents' instance.id %}" class="dream-photo-upload" id="dream-document-upload" {% if not document_form.errors %}hidden{% endif %}>
         {% csrf_token %}
         <label class="btn dream-photo-picker" for="{{ document_form.documents.id_for_label }}">
@@ -36,4 +37,5 @@
         <p class="dream-photo-empty">Nenhum documento ainda.</p>
         {% endfor %}
     </div>
+    {% if card_layout %}</div>{% endif %}
 </section>

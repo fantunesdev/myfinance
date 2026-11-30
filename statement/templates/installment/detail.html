@@ -1,68 +1,128 @@
 {% extends "index.html" %}
-{% load static %}
-{% load custom_filters %}
+{% load static custom_filters %}
 
-    {% block title %}
-        {% if 'remover' in request.path %}
-            Excluir Movimentação
-        {% else %}
-            Detalhar Movimentacao
-        {% endif  %}
-    {% endblock title %}
+{% block title %}{% if 'remover' in request.path %}Excluir Parcelamento{% else %}Detalhar Parcelamento{% endif %}{% endblock %}
 
-    {% block content %}
+{% block styles %}
+<link rel="stylesheet" href="{% static 'css/transaction-detail.css' %}?v=4">
+{% endblock %}
 
-        <div class="box box-primary box-max-width-2000 v-center-div">
-            <form method="post">
-                <div class="box-title">
-                    <h3>
-                        {% if 'remover' in request.path %}
-                            Atenção! Você está prestes a excluir as movimentações abaixo. Esta operação é irreversível.
-                        {% elif 'editar' in request.path %}
-                            {{ transactions.first.description }}
-                        {% endif %}
-                    </h3>
-                </div>
-                <div class="box-body">
-                    <div class="box-description">
-                        <p style="font-size: 18px;">Descrição: <b>{{ transactions.first.description }}.</b></p>
-                        <p style="font-size: 18px;">Valor Total: <b>{{ transactions | total_amount }}.</b></p>
-                        <p style="font-size: 18px;">Value da parcela: <b>{{ transactions.first.currency.symbol }} {{ transactions.first.value|floatformat:2 }}.</b></p>
-                        <p style="font-size: 18px;">Número de Parcelas: <b>{{ transactions.first.installments_number }}.</b></p>
-                        <p style="font-size: 18px;">Categoria: <b>{{ transactions.first.category }}</b></p>
-                        <p style="font-size: 18px;">Sub-Categoria: <b>{{ transactions.first.subcategory }}</b></p>
-                        <p style="font-size: 18px;">Tipo: <b>{{ transactions.first.type }}.</b></p>
-                        
-                        {% if transactions.first.observation %}
-                        <p style="font-size: 18px;">Observações:</p>
-                        <div class="box-observation">
-                            {{ transactions.first.observation | linebreaks }}
-                        </div>
-                        {% endif %}
+{% block content %}
+<article class="transaction-detail installment-detail">
+    <form method="post">
+        {% csrf_token %}
+        <div class="box box-primary transaction-detail-summary">
+            <div class="box-body transaction-detail-heading">
+                <div>
+                    <p class="transaction-detail-eyebrow">Detalhes do parcelamento</p>
+                    <h1>{{ first_transaction.description|default:instance.description }}</h1>
+                    <div class="transaction-detail-badges">
+                        {% if first_transaction %}<span class="transaction-detail-badge {% if first_transaction.type == 'entrada' %}is-income{% endif %}">{{ first_transaction.get_type_display }}</span>{% endif %}
+                        <span class="transaction-detail-badge">{{ installment_count }} parcela{{ installment_count|pluralize }}</span>
+                        {% if projection_count %}<span class="transaction-detail-badge">Com previsões</span>{% endif %}
                     </div>
-                    <br>
-                    <a href="{% url 'advance_installments' instance.id %}" class="btn btn-primary">Adiantar Parcelas</a>
-                    <br><br>
-                    {# A tabela foi colocada num template separado para poder ser reaproveitada pelo form.html #}
-                    {% include 'installment/list.html' %}
-                    <br>
                 </div>
-                <div class="box-footer">
-                    {% csrf_token %}
-                    <a href="{{request.META.HTTP_REFERER}}"><input type="button" value="Voltar" class="btn btn-primary"></a>
-                    {% if 'remover' in request.path %}
-                        <input type="submit" value="Excluir Movimentações" class="btn btn-danger">
-                    {% else %}
-                    <a href="{% url 'update_installment' transactions.first.installment.id %}" class="btn btn-primary">Editar</a>
-                    <a href="{% url 'delete_installment' transactions.first.installment.id %}" class="btn btn-danger">Remover</a>
-                    {% endif %}
+                <div class="transaction-detail-amount">
+                    <span>Valor total das parcelas cadastradas</span>
+                    <strong class="{% if first_transaction.type == 'entrada' %}is-income{% endif %}">{% if first_transaction %}{{ transactions|total_amount }}{% else %}Sem parcelas{% endif %}</strong>
+                    {% if first_transaction %}<small>{{ first_transaction.currency }}</small>{% endif %}
                 </div>
-            </form>
+            </div>
         </div>
 
-    {% endblock content %}
+        {% if 'remover' in request.path %}
+        <div class="transaction-detail-notice is-danger" role="alert">
+            <strong>Excluir este parcelamento?</strong>
+            <p>Você está prestes a excluir as movimentações abaixo. Esta operação é irreversível.</p>
+        </div>
+        {% endif %}
+        {% if projection_count %}
+        <p class="transaction-detail-notice" role="status">Este parcelamento inclui previsões calculadas pelo MyFinance. Os valores e vencimentos dessas parcelas aguardam confirmação bancária.</p>
+        {% endif %}
 
-    {% block scripts %}
-    <script src="{% static 'js/pages/mobile-row-detail.js' %}" type="module"></script>
-    <script src="{% static 'js/pages/transaction-form.js' %}" type="module"></script>
-    {% endblock %}
+        {% if first_transaction %}
+        <div class="transaction-detail-panels">
+            <section class="box box-primary transaction-detail-panel" aria-labelledby="installment-info-title">
+                <div class="box-header"><h2 class="box-title" id="installment-info-title"><i class="fa-solid fa-receipt" aria-hidden="true"></i> Informações do parcelamento</h2></div>
+                <div class="box-body">
+                    <dl class="transaction-detail-fields">
+                        <div><dt>Data de lançamento</dt><dd>{{ instance.posted_date }}</dd></div>
+                        <div><dt>Valor das parcelas</dt><dd>{% if has_variable_values %}Valores variáveis{% else %}{{ first_transaction.value|to_currency:first_transaction.currency.symbol }}{% endif %}</dd></div>
+                        <div><dt>Data da primeira parcela</dt><dd>{{ first_payment_date }}</dd></div>
+                        <div><dt>Data da última parcela</dt><dd>{{ last_payment_date }}</dd></div>
+                        <div><dt>Categoria</dt><dd>{{ first_transaction.category }}</dd></div>
+                        <div><dt>Subcategoria</dt><dd>{{ first_transaction.subcategory }}</dd></div>
+                        {% if first_transaction.account %}
+                        <div class="transaction-detail-wide"><dt>Conta</dt><dd>{{ first_transaction.account }}</dd></div>
+                        {% endif %}
+                        {% if first_transaction.card %}
+                        <div><dt>Cartão</dt><dd>{% if first_transaction.card.icon %}<img src="{{ first_transaction.card.icon.url }}" alt="">{% endif %}{{ first_transaction.card }}</dd></div>
+                        <div><dt>Bandeira</dt><dd>{% if first_transaction.card.flag.icon %}<img src="{{ first_transaction.card.flag.icon.url }}" alt="">{% endif %}{{ first_transaction.card.flag }}</dd></div>
+                        {% endif %}
+                        {% if first_transaction.card_number %}
+                        <div><dt>Final do cartão</dt><dd>{{ first_transaction.card_number.last_four_digits }}</dd></div>
+                        {% endif %}
+                        {% if first_transaction.dream %}
+                        <div class="transaction-detail-wide"><dt>Sonho / objetivo</dt><dd>{{ first_transaction.dream.description }} <span class="transaction-detail-muted">({{ first_transaction.dream.get_status_display }})</span></dd></div>
+                        {% endif %}
+                    </dl>
+                    {% if has_variable_values %}<p class="transaction-detail-muted installment-detail-help">Confira o valor de cada parcela na tabela abaixo.</p>{% endif %}
+                </div>
+            </section>
+            <section class="box box-primary transaction-detail-panel" aria-labelledby="installment-progress-title">
+                <div class="box-header"><h2 class="box-title" id="installment-progress-title"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Acompanhamento</h2></div>
+                <div class="box-body">
+                    <dl class="transaction-detail-settings">
+                        <div><dt>Parcelas cadastradas</dt><dd>{{ installment_count }}</dd></div>
+                        <div><dt>Efetivadas</dt><dd class="is-enabled">{{ effected_count }}</dd></div>
+                        <div><dt>Pendentes</dt><dd>{{ pending_count }}</dd></div>
+                        {% if projection_count %}<div><dt>Previsões a confirmar</dt><dd>{{ projection_count }}</dd></div>{% endif %}
+                    </dl>
+                    <label class="installment-detail-progress-label" for="installment-progress">{{ effected_count }} de {{ installment_count }} parcelas efetivadas</label>
+                    <progress id="installment-progress" value="{{ effected_count }}" max="{{ installment_count }}">{{ effected_count }} de {{ installment_count }}</progress>
+                </div>
+            </section>
+        </div>
+        {% endif %}
+
+        {% include "transaction/elements/transaction_sources.html" with source_title="Origem e dados originais do parcelamento" source_description="Confira as origens das parcelas e os dados recebidos." %}
+
+        {% if first_transaction.observation %}
+        <section class="box box-primary transaction-detail-panel transaction-detail-extra" aria-labelledby="installment-notes-title">
+            <div class="box-header"><h2 class="box-title" id="installment-notes-title"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> Observações</h2></div>
+            <div class="box-body transaction-detail-notes">{{ first_transaction.observation|linebreaks }}</div>
+        </section>
+        {% endif %}
+
+        <section class="box box-primary transaction-detail-panel transaction-detail-extra" aria-labelledby="installment-list-title">
+            <div class="box-header installment-detail-table-heading">
+                <h2 class="box-title" id="installment-list-title"><i class="fa-solid fa-list" aria-hidden="true"></i> Parcelas</h2>
+                {% if first_transaction and 'remover' not in request.path %}<a href="{% url 'advance_installments' instance.id %}" class="btn btn-primary">Adiantar parcelas</a>{% endif %}
+            </div>
+            <div class="box-body">
+                {% if first_transaction %}
+                <div class="installment-detail-table">{% include 'installment/list.html' with show_status=True %}</div>
+                {% else %}
+                <p class="transaction-detail-muted">Nenhuma parcela cadastrada neste parcelamento.</p>
+                {% endif %}
+            </div>
+        </section>
+
+        <div class="transaction-detail-actions">
+            <a href="{{ request.META.HTTP_REFERER|default:request.path }}" class="btn"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Voltar</a>
+            <div class="installment-detail-actions">
+                {% if 'remover' in request.path %}
+                <button type="submit" class="btn btn-danger">Excluir movimentações</button>
+                {% else %}
+                <a href="{% url 'delete_installment' instance.id %}" class="btn btn-danger">Remover</a>
+                {% if first_transaction %}<a href="{% url 'update_installment' instance.id %}" class="btn btn-primary"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar parcelamento</a>{% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </form>
+</article>
+{% endblock content %}
+
+{% block scripts %}
+<script src="{% static 'js/pages/mobile-row-detail.js' %}" type="module"></script>
+{% endblock %}

@@ -1,11 +1,21 @@
 from datetime import date
+from uuid import uuid4
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 
-from statement.models import AppConfig, Notification, NotificationTitle, NotificationTitlePreference, Transaction
+from bank_sync.models import BankConnection, ExternalAccount, ExternalTransaction, ProjectedInstallment
+from statement.models import (
+    AppConfig,
+    Installment,
+    Notification,
+    NotificationTitle,
+    NotificationTitlePreference,
+    Transaction,
+)
 from statement.services.core.installment import InstallmentService
+from statement.utils.transaction_provenance import transactions_sources
 
 
 @pytest.fixture
@@ -43,6 +53,107 @@ def test_transaction_create_update_detail_and_delete(browser, ledger):
     assert item.description == 'Updated'
     assert browser.post(reverse('delete_transaction', args=[item.pk])).status_code == 302
     assert not Transaction.objects.exists()
+
+
+def test_detail_shows_original_notification_with_escaped_content(browser, ledger, entry):
+    notification = Notification.objects.create(
+        user=ledger.user, app='bank.app', title='Compra aprovada',
+        message='Compra original\n<script>alert(1)</script>',
+    )
+    item = entry(source_type='notification', source_notification=notification, description='Editada')
+    response = browser.get(reverse('detail_transaction', args=[item.pk]))
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert '<details class="transaction-detail-source">' in html
+    assert '<details class="transaction-detail-source" open' not in html
+    assert 'Origem e dados originais do lançamento' in html
+    assert 'Compra aprovada' in html
+    assert 'bank.app' in html
+    assert 'Compra original\n&lt;script&gt;alert(1)&lt;/script&gt;' in html
+    assert '<script>alert(1)</script>' not in html
+
+
+@pytest.fixture
+def source_record(ledger):
+    def create(item=None, owner=None):
+        connection = BankConnection.objects.create(user=owner or ledger.user, item_id=uuid4())
+        account = ExternalAccount.objects.create(
+            connection=connection, external_id=uuid4(), name='Conta original Pluggy', currency='BRL',
+        )
+        return ExternalTransaction.objects.create(
+            account=account, external_id=uuid4(), transaction=item,
+            facts={
+                'description': 'COMPRA ORIGINAL PLUGGY', 'amount': '-123.45', 'currency': 'BRL',
+                'date': '2026-10-31', 'last_four': '1234', 'number': 1, 'total': 3,
+                'source_category': 'Categoria do banco', 'status': 'POSTED',
+            },
+        )
+    return create
+
+
+def test_detail_shows_pluggy_facts_even_when_linked_to_notification(browser, ledger, entry, source_record):
+    notification = Notification.objects.create(
+        user=ledger.user, app='bank.app', title='Compra', message='Mensagem original do banco',
+    )
+    item = entry(source_type='notification', source_notification=notification, value=999)
+    original = source_record(item)
+    response = browser.get(reverse('detail_transaction', args=[item.pk]))
+    html = response.content.decode()
+    for value in (
+        'Mensagem original do banco', 'Conta original Pluggy', str(original.external_id),
+        'COMPRA ORIGINAL PLUGGY', '-123.45', '2026-10-31', 'Categoria do banco', 'POSTED',
+    ):
+        assert value in html
+    assert len(response.context['transaction_sources']) == 2
+
+
+def test_detail_identifies_projected_installment_source(browser, entry, source_record):
+    anchor = source_record()
+    item = entry(source_type='pluggy_projection')
+    ProjectedInstallment.objects.create(
+        account=anchor.account, anchor=anchor, transaction=item, fingerprint='purchase', number=2,
+    )
+    response = browser.get(reverse('detail_transaction', args=[item.pk]))
+    html = response.content.decode()
+    assert 'compra de origem da previsão' in html
+    assert 'COMPRA ORIGINAL PLUGGY' in html
+    assert 'A compra de origem é usada para calcular esta parcela.' in html
+
+
+@pytest.mark.parametrize('source_type', ['notification', 'pluggy'])
+def test_detail_preserves_source_description_when_original_record_is_missing(browser, entry, source_type):
+    item = entry(source_type=source_type, source_app='Banco original', original_description='Descrição preservada')
+    response = browser.get(reverse('detail_transaction', args=[item.pk]))
+    html = response.content.decode()
+    assert 'Origem e dados originais do lançamento' in html
+    assert 'Banco original' in html
+    assert 'Descrição preservada' in html
+    assert 'não está disponível' in html
+
+
+def test_detail_omits_section_for_manual_entry(browser, entry):
+    item = entry()
+    response = browser.get(reverse('detail_transaction', args=[item.pk]))
+    assert 'Origem e dados originais do lançamento' not in response.content.decode()
+
+
+def test_detail_does_not_expose_another_users_source_records(browser, ledger, entry, source_record):
+    notification = Notification.objects.create(
+        user=ledger.other, app='private.app', title='Private title', message='Private message',
+    )
+    item = entry(source_notification=notification)
+    source_record(item, owner=ledger.other)
+    response = browser.get(reverse('detail_transaction', args=[item.pk]))
+    html = response.content.decode()
+    assert 'Private message' not in html
+    assert 'private.app' not in html
+    assert 'COMPRA ORIGINAL PLUGGY' not in html
+    assert not response.context['transaction_sources']
+
+
+def test_detail_rejects_another_users_transaction(browser, ledger, entry):
+    item = entry(user=ledger.other, account=ledger.other_account, source_type='pluggy')
+    assert browser.get(reverse('detail_transaction', args=[item.pk])).status_code == 404
 
 
 def test_transaction_create_keeps_domain_errors_on_the_form(browser, ledger, mocker):
@@ -153,6 +264,89 @@ def test_installment_plan_can_be_deleted_from_its_confirmation_page(browser, led
     assert response.status_code == 200
     assert browser.post(reverse('delete_installment', args=[plan.pk])).status_code == 302
     assert not Transaction.objects.filter(installment_id=plan.pk).exists()
+
+
+@pytest.mark.parametrize('second_value, total, variable', [(25, 'R$ 50,00', False), (35, 'R$ 60,00', True)])
+def test_installment_detail_summarizes_saved_values_and_statuses(browser, ledger, entry, second_value, total, variable):
+    plan = Installment.objects.create(user=ledger.user, description='Compra parcelada', posted_date=date(2026, 11, 5))
+    first = entry(installment=plan, paid=1, installments_number=3, value=25, effected=True)
+    second = entry(
+        installment=plan, paid=3, installments_number=3, value=second_value, payment_date=date(2027, 1, 10),
+    )
+    response = browser.get(reverse('detail_installment', args=[plan.pk]))
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert total in html
+    assert response.context['installment_count'] == 2
+    assert response.context['effected_count'] == 1
+    assert response.context['pending_count'] == 1
+    assert response.context['has_variable_values'] is variable
+    assert ('Valores variáveis' in html) is variable
+    assert response.context['last_payment_date'] == date(2027, 1, 10)
+    assert reverse('advance_installments', args=[plan.pk]) in html
+    assert reverse('update_installment', args=[plan.pk]) in html
+    assert reverse('delete_installment', args=[plan.pk]) in html
+    assert reverse('detail_transaction', args=[first.pk]) in html
+    assert reverse('detail_transaction', args=[second.pk]) in html
+    assert 'Origem e dados originais do parcelamento' not in html
+
+
+def test_installment_detail_groups_shared_sources_and_includes_later_parcels(
+    browser, ledger, entry, source_record, django_assert_num_queries,
+):
+    plan = Installment.objects.create(user=ledger.user, description='Compra integrada', posted_date=date(2026, 11, 5))
+    notification = Notification.objects.create(
+        user=ledger.user, app='bank.app', title='Compra aprovada', message='Notificação compartilhada <b>original</b>',
+    )
+    first = entry(installment=plan, paid=1, source_type='notification', source_notification=notification)
+    second = entry(installment=plan, paid=2, source_type='notification', source_notification=notification)
+    confirmed = source_record(second)
+    projected = entry(installment=plan, paid=3, source_type='pluggy_projection')
+    ProjectedInstallment.objects.create(
+        account=confirmed.account, anchor=confirmed, transaction=projected, fingerprint='purchase', number=3,
+    )
+    foreign = source_record(second, owner=ledger.other)
+    foreign.facts = {'description': 'Dados privados de outra pessoa'}
+    foreign.save(update_fields=['facts'])
+
+    with django_assert_num_queries(3):
+        evidence = transactions_sources([first, second, projected], ledger.user)
+    assert len(evidence[first.pk]) == 1
+    assert len(evidence[second.pk]) == 2
+    assert len(evidence[projected.pk]) == 1
+
+    response = browser.get(reverse('detail_installment', args=[plan.pk]))
+    html = response.content.decode()
+    assert response.status_code == 200
+    sources = response.context['transaction_sources']
+    assert len(sources) == 3
+    assert sources[0]['installments'] == [1, 2]
+    assert sources[1]['installments'] == [2]
+    assert sources[2]['installments'] == [3]
+    assert 'Origem e dados originais do parcelamento' in html
+    assert 'Notificação compartilhada &lt;b&gt;original&lt;/b&gt;' in html
+    assert html.count('Notificação compartilhada') == 1
+    assert 'COMPRA ORIGINAL PLUGGY' in html
+    assert 'compra de origem da previsão' in html
+    assert 'Dados privados de outra pessoa' not in html
+    assert response.context['projection_count'] == 1
+
+
+def test_installment_detail_handles_an_empty_plan(browser, ledger):
+    plan = Installment.objects.create(user=ledger.user, description='Plano vazio', posted_date=date(2026, 11, 5))
+    response = browser.get(reverse('detail_installment', args=[plan.pk]))
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert 'Plano vazio' in html
+    assert 'Nenhuma parcela cadastrada' in html
+    assert reverse('advance_installments', args=[plan.pk]) not in html
+    assert reverse('update_installment', args=[plan.pk]) not in html
+
+
+def test_installment_detail_rejects_another_users_plan(browser, ledger, entry):
+    plan = Installment.objects.create(user=ledger.other, description='Privado', posted_date=date(2026, 11, 5))
+    entry(installment=plan, user=ledger.other, account=ledger.other_account)
+    assert browser.get(reverse('detail_installment', args=[plan.pk])).status_code == 404
 
 
 @pytest.mark.parametrize('new_count', [2, 3, 4])

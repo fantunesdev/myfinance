@@ -1,127 +1,135 @@
 {% extends "index.html" %}
-{% load static %}
-{% load custom_filters %}
-{% load custom_tags %}
+{% load static custom_filters custom_tags l10n %}
 
-    {% block title %}
-        {% spaceless %}
-            {% if 'remover' in request.path %}
-                Excluir Sonho
-            {% else %}
-                Detalhar Sonho
-            {% endif  %}
-        {% endspaceless %}
-    {% endblock %}
+{% block title %}{% if 'remover' in request.path %}Excluir Sonho{% else %}Detalhar Sonho{% endif %}{% endblock %}
 
-    {% block styles %}
-    <link rel="stylesheet" href="{% static 'css/dream-photos.css' %}">
-    <link rel="stylesheet" href="{% static 'css/simple-rich-text.css' %}">
-    {% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{% static 'css/transaction-detail.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'css/dream-photos.css' %}">
+<link rel="stylesheet" href="{% static 'css/simple-rich-text.css' %}">
+<link rel="stylesheet" href="{% static 'css/dream-detail.css' %}?v=2">
+{% endblock %}
 
-    {% block content %}
-        <div class="box box-primary box-max-width-2000 v-center-div">
+{% block content %}
+<article class="transaction-detail dream-detail">
+    <div class="box box-primary transaction-detail-summary">
+        <div class="box-body transaction-detail-heading">
             <div>
-                <div class="box-title">
-                    <h3>
-                    {% spaceless %}
-                        {% if 'remover' in request.path %}
-                            Atenção! Você está prestes a movimentação {{ instance.description }} do dia
-                            {{ instance.posted_date }}. Esta operação é irreversível.
-                        {% else %}
-                            {{ instance.description }}
-                        {% endif %}
-                    {% endspaceless %}
-                    </h3>
-                </div>
-                <div class="box-body">
-                    <p style="font-size: 18px;">Descrição: <b>{{ instance.description }}</b></p>
-                    <p style="font-size: 18px;">Valor Total: <b>{{ instance.target_value|to_reais }}</b></p>
-                    <p style="font-size: 18px;">Status: <b>{{ instance.get_status_display }}</b></p>
-                    <p style="font-size: 18px;">Acumulado: <b>{% get_cumulative_total_for_dream instance.id request.user %}</b></p>
-                    {% if instance.status == 'completed' %}
-                    <p style="font-size: 18px;">Valor Economizado: <b>{% get_remaining_value_for_dream instance.id instance.target_value request.user %}</b></p>
-                    {% else %}
-                    <p style="font-size: 18px;">Valor Restante: <b>{% get_remaining_value_for_dream instance.id instance.target_value request.user %}</b></p>
-                    <p style="font-size: 18px;">Progresso: <b>{{ instance.progress_percentage|floatformat:1 }}%</b></p>
-                    {% endif %}
-                    {% if instance.limit_date %}
-                    <p style="font-size: 18px;">Data Limite: <b>{{ instance.limit_date }}</b></p>
-                    {% endif %}
-                    {% if instance.status == 'completed' and instance.completion_date %}
-                    <p style="font-size: 18px;">Data de Conclusão: <b>{{ instance.completion_date }}</b></p>
-                    {% endif %}
-                    {% if instance.status == 'active' and instance.limit_date %}
-                    <p style="font-size: 18px;">Meses Restantes: <b>{% calculate_remaining_months instance %}</b></p>
-                    <p style="font-size: 18px;">Valor das Parcelas: <b>{% calcule_remaining_installment_value instance.id instance.target_value instance.limit_date request.user %}</b></p>
-                    {% endif %}
-                    {% if instance.notes %}
-                    <p style="font-size: 18px;">Anotações:</p>
-                    <div class="box-observation formatted-notes">{{ instance.notes|formatted_notes }}</div>
-                    {% endif %}
-
-                    {% include 'dream/photos.html' %}
-                    {% include 'dream/documents.html' %}
-
-                    <br><br>
-                    <a href="{% url 'create_transaction' 'saida' %}?dream={{ instance.id }}"><input type="button" value="Cadastrar Aporte" class="btn btn-primary"></a>
-                    <a href="{% url 'create_transaction' 'entrada' %}?dream={{ instance.id }}"><input type="button" value="Cadastrar Rendimento" class="btn btn-primary"></a>
-                    <table class="table dream-detail-table" id="statement-table" data-mobile-row-detail>
-                        <thead>
-                            <tr>
-                                <th>Data</th>
-                                <th>Descrição</th>
-                                <th class="dream-detail-category-col">Categoria</th>
-                                <th>Valor</th>
-                                <th class="dream-detail-actions-col">Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for transaction in transactions %}
-                            <tr data-detail-url="{% url 'detail_transaction' transaction.id %}">
-                                <td data-mobile-date="{{ transaction.posted_date | date:'d/m/Y' }}">{{ transaction.posted_date | date:"d/m/Y" }}</td>
-                                <td>{{ transaction.description }}</td>
-                                <td class="dream-detail-category-col">{{ transaction.category }}</td>
-                                <td>{{ transaction.value | to_reais }}</td>
-                                <td class="dream-detail-actions-col">
-                                    <a href="{% url 'detail_transaction' transaction.id %}"><i class="fa-solid fa-file-lines action-icon"></i></a>
-                                    <a href="{% url 'update_transaction' transaction.id %}"><i class="fa-solid fa-pen-to-square action-icon"></i></a>
-                                    <a href="{% url 'delete_transaction' transaction.id %}"><i class="fa-solid fa-trash action-icon"></i></a>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="5" style="text-align: center; padding: 20px;">Nenhum aporte registrado ainda</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    <br>
-                    {% if 'remover' in request.path %}
-                    <div class="btn-danger">
-                        <p>
-                        {% csrf_token %}
-                        {{ exclusion_form }}
-                        Sim, desejo excluir e estou ciente de que esta operação é irreversível.
-                        </p>
-                    </div>
-                    {% endif %}
-                </div>
-                <div class="box-footer">
-                    <a href="{{request.META.HTTP_REFERER}}"><input type="button" value="Voltar" class="btn btn-primary"></a>
-                    {% if 'remover' in request.path %}
-                    {% csrf_token %}
-                    <input type="submit" value="Excluir" class="btn btn-danger">
-                    {% else %}
-                    <a href="{% url 'update_dream' instance.id %}" class="btn btn-primary">Editar</a>
-                    {% endif %}
+                <p class="transaction-detail-eyebrow">Detalhes do sonho</p>
+                <h1>{{ instance.description }}</h1>
+                <div class="transaction-detail-badges">
+                    <span class="transaction-detail-badge {% if instance.status == 'completed' %}is-income{% elif instance.status == 'active' %}is-confirmed{% endif %}">{{ instance.get_status_display }}</span>
                 </div>
             </div>
+            <div class="transaction-detail-amount">
+                <span>Valor do objetivo</span>
+                <strong>{{ instance.target_value|to_reais }}</strong>
+            </div>
         </div>
+    </div>
 
-    {% endblock content %}
+    {% if 'remover' in request.path %}
+    <div class="transaction-detail-notice is-danger" role="alert">
+        <strong>Excluir este sonho?</strong>
+        <p>Você está prestes a excluir {{ instance.description }}. Esta operação é irreversível.</p>
+    </div>
+    {% endif %}
 
-    {% block scripts %}
-    <script src="{% static 'js/pages/mobile-row-detail.js' %}" type="module"></script>
-    <script src="{% static 'js/pages/dream-photos.js' %}" type="module"></script>
-    <script src="{% static 'js/pages/dream-documents.js' %}" type="module"></script>
-    {% endblock %}
+    <div class="transaction-detail-panels">
+        <section class="box box-primary transaction-detail-panel" aria-labelledby="dream-progress-title">
+            <div class="box-header"><h2 class="box-title" id="dream-progress-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Resumo financeiro</h2></div>
+            <div class="box-body">
+                <dl class="transaction-detail-fields">
+                    <div><dt>Acumulado:</dt><dd class="dream-detail-total">{% get_cumulative_total_for_dream instance.id request.user %}</dd></div>
+                    <div><dt>{% if instance.status == 'completed' %}Valor Economizado:{% else %}Valor Restante:{% endif %}</dt><dd class="dream-detail-total">{% get_remaining_value_for_dream instance.id instance.target_value request.user %}</dd></div>
+                </dl>
+                {% if instance.status != 'completed' %}
+                {% with progress=instance.progress_percentage %}
+                <div class="dream-detail-progress-heading"><label for="dream-progress">Progresso:</label><strong>{{ progress|floatformat:1 }}%</strong></div>
+                <progress id="dream-progress" value="{{ progress|unlocalize }}" max="100">{{ progress|floatformat:1 }}%</progress>
+                {% endwith %}
+                {% endif %}
+            </div>
+        </section>
+        <section class="box box-primary transaction-detail-panel" aria-labelledby="dream-planning-title">
+            <div class="box-header"><h2 class="box-title" id="dream-planning-title"><i class="fa-regular fa-calendar" aria-hidden="true"></i> Planejamento</h2></div>
+            <div class="box-body">
+                <dl class="transaction-detail-fields">
+                    <div><dt>Status:</dt><dd>{{ instance.get_status_display }}</dd></div>
+                    {% if instance.limit_date %}<div><dt>Data Limite:</dt><dd>{{ instance.limit_date }}</dd></div>{% else %}<div><dt>Prazo:</dt><dd class="transaction-detail-muted">Não definido</dd></div>{% endif %}
+                    {% if instance.status == 'completed' and instance.completion_date %}
+                    <div class="transaction-detail-wide"><dt>Data de Conclusão:</dt><dd>{{ instance.completion_date }}</dd></div>
+                    {% endif %}
+                    {% if instance.status == 'active' and instance.limit_date %}
+                    <div><dt>Meses Restantes:</dt><dd>{% calculate_remaining_months instance %}</dd></div>
+                    <div><dt>Valor das Parcelas:</dt><dd>{% calcule_remaining_installment_value instance.id instance.target_value instance.limit_date request.user %}</dd></div>
+                    {% endif %}
+                </dl>
+            </div>
+        </section>
+    </div>
+
+    {% if instance.notes %}
+    <section class="box box-primary transaction-detail-panel transaction-detail-extra" aria-labelledby="dream-notes-title">
+        <div class="box-header"><h2 class="box-title" id="dream-notes-title"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> Anotações</h2></div>
+        <div class="box-body transaction-detail-notes formatted-notes">{{ instance.notes|formatted_notes }}</div>
+    </section>
+    {% endif %}
+
+    {% include 'dream/photos.html' with card_layout=True %}
+    {% include 'dream/documents.html' with card_layout=True %}
+
+    <section class="box box-primary transaction-detail-panel transaction-detail-extra" aria-labelledby="dream-transactions-title">
+        <div class="box-header dream-detail-table-heading">
+            <h2 class="box-title" id="dream-transactions-title"><i class="fa-solid fa-list" aria-hidden="true"></i> Lançamentos vinculados</h2>
+            <div class="dream-detail-contributions">
+                <a href="{% url 'create_transaction' 'saida' %}?dream={{ instance.id }}" class="btn btn-primary">Cadastrar Aporte</a>
+                <a href="{% url 'create_transaction' 'entrada' %}?dream={{ instance.id }}" class="btn">Cadastrar Rendimento</a>
+            </div>
+        </div>
+        <div class="box-body dream-detail-table-wrapper">
+            <table class="table dream-detail-table" id="statement-table" data-mobile-row-detail>
+                <thead>
+                    <tr><th>Data</th><th>Descrição</th><th class="dream-detail-category-col">Categoria</th><th>Valor</th><th class="dream-detail-actions-col">Ações</th></tr>
+                </thead>
+                <tbody>
+                    {% for transaction in transactions %}
+                    <tr data-detail-url="{% url 'detail_transaction' transaction.id %}">
+                        <td data-mobile-date="{{ transaction.posted_date|date:'d/m/Y' }}">{{ transaction.posted_date|date:'d/m/Y' }}</td>
+                        <td>{{ transaction.description }}</td>
+                        <td class="dream-detail-category-col">{{ transaction.category }}</td>
+                        <td>{{ transaction.value|to_reais }}</td>
+                        <td class="dream-detail-actions-col">
+                            <a href="{% url 'detail_transaction' transaction.id %}" aria-label="Detalhar {{ transaction.description }}"><i class="fa-solid fa-file-lines action-icon" aria-hidden="true"></i></a>
+                            <a href="{% url 'update_transaction' transaction.id %}" aria-label="Editar {{ transaction.description }}"><i class="fa-solid fa-pen-to-square action-icon" aria-hidden="true"></i></a>
+                            <a href="{% url 'delete_transaction' transaction.id %}" aria-label="Remover {{ transaction.description }}"><i class="fa-solid fa-trash action-icon" aria-hidden="true"></i></a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="dream-detail-empty">Nenhum aporte registrado ainda</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <div class="transaction-detail-actions">
+        <a href="{{ request.META.HTTP_REFERER|default:request.path }}" class="btn"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Voltar</a>
+        {% if 'remover' in request.path %}
+        <form method="post">
+            {% csrf_token %}
+            {{ exclusion_form }}
+            <button type="submit" class="btn btn-danger">Excluir sonho</button>
+        </form>
+        {% else %}
+        <a href="{% url 'update_dream' instance.id %}" class="btn btn-primary"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar sonho</a>
+        {% endif %}
+    </div>
+</article>
+{% endblock content %}
+
+{% block scripts %}
+<script src="{% static 'js/pages/mobile-row-detail.js' %}" type="module"></script>
+<script src="{% static 'js/pages/dream-photos.js' %}" type="module"></script>
+<script src="{% static 'js/pages/dream-documents.js' %}" type="module"></script>
+{% endblock %}

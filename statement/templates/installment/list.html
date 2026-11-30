@@ -7,9 +7,10 @@
                                     <th>Parcela</th>
                                     <th>Data de Lançamento</th>
                                     <th>Data de Efetivação</th>
-                                    <th>Description</th>
-                                    <th>Value</th>
-                                    <th>Editar</th>
+                                    <th>Descrição</th>
+                                    <th>Valor</th>
+                                    {% if show_status %}<th>Status</th>{% endif %}
+                                    <th>Ações</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -20,9 +21,13 @@
                                     <td>{{ i.payment_date }}</td>
                                     <td>{{ i.description }}</td>
                                     <td>{{ i.currency.symbol }} {{ i.value | floatformat:2 }}</td>
+                                    {% if show_status %}
+                                    <td><span class="installment-detail-status {% if i.effected %}is-confirmed{% endif %}">{% if i.source_type == 'pluggy_projection' %}Previsão{% elif i.effected %}Efetivada{% else %}Pendente{% endif %}</span></td>
+                                    {% endif %}
                                     <td>
-                                        <a href="{% url 'update_transaction' i.id %}"><i class="fa-solid fa-pen-to-square action-icon"></i></a>
-                                        <a href="{% url 'delete_parcel' i.id %}"><i class="fa-solid fa-trash action-icon"></i></a>
+                                        <a href="{% url 'detail_transaction' i.id %}" aria-label="Detalhar parcela {{ i.paid }}"><i class="fa-solid fa-file-lines action-icon" aria-hidden="true"></i></a>
+                                        <a href="{% url 'update_transaction' i.id %}" aria-label="Editar parcela {{ i.paid }}"><i class="fa-solid fa-pen-to-square action-icon" aria-hidden="true"></i></a>
+                                        <a href="{% url 'delete_parcel' i.id %}" aria-label="Remover parcela {{ i.paid }}"><i class="fa-solid fa-trash action-icon" aria-hidden="true"></i></a>
                                     </td>
                                 </tr>
                                 {% endfor %}

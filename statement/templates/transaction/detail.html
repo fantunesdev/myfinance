@@ -1,101 +1,128 @@
 {% extends "index.html" %}
-{% load custom_filters %}
+{% load custom_filters static %}
 
-    {% block title %}
-        {% spaceless %}
-            {% if 'remover' in request.path %}
-                Excluir Lançamento
-            {% else %}
-                Detalhar Lançamento
-            {% endif  %}
-        {% endspaceless %}
-    {% endblock %}
+{% block title %}{% if 'remover' in request.path %}Excluir Lançamento{% else %}Detalhar Lançamento{% endif %}{% endblock %}
 
-    {% block content %}
-        <div class="box box-primary box-max-width-2000 v-center-div">
-            <form method="post">
-                <div class="box-title">
-                    <h3>
-                    {% spaceless %}
-                            {% if 'remover' in request.path %}
-                            Atenção! Você está prestes a movimentação {{ instance.description }} do dia
-                            {{ instance.posted_date }}. Esta operação é irreversível.
-                        {% else %}
-                            {{ instance.description }}
-                        {% endif %}
-                    {% endspaceless %}
-                    </h3>
-                </div>
-                <div class="box-body">
-                    <p style="font-size: 18px;">Data de Lançamento: <b>{{ instance.posted_date }}</b></p>
-                    <p style="font-size: 18px;">Data de Efetivação: <b>{{ instance.payment_date }}</b></p>
-                    {% if instance.account %}
-                    <p style="font-size: 18px;">Conta: <b>{{ instance.account }}</b></p>
-                    {% endif %}
-                    {% if instance.card %}
-                    {% if instance.card.icon %}
-                    <p style="font-size: 18px;">Cartão: <img src="{{ instance.card.icon.url }}" style="max-height: 18px;"> <b>- {{ instance.card }}</b></p>
-                    <p style="font-size: 18px;">Bandeira: <img src="{{ instance.card.flag.icon.url }}" style="max-height: 18px;"> <b>- {{ instance.card.flag }}</b></p>
-                    {% endif %}
-                    {% endif %}
-                    <p style="font-size: 18px;">Categoria: <b>{{ instance.category }}</b></p>
-                    <p style="font-size: 18px;">Sub Categoria: <b>{{ instance.subcategory }}</b></p>
-                    <p style="font-size: 18px;">Descrição: <b>{{ instance.description }}</b></p>
-                    {% if instance.source_type == 'pluggy_projection' %}<p role="status">Previsão calculada pelo MyFinance. Valor e vencimento aguardam confirmação bancária.</p>{% endif %}
-                    <p style="font-size: 18px;">Valor: <b>{{ instance.value | to_reais }}</b></p>
-                    {% if instance.dream %}
-                    <p style="font-size: 18px;">Sonho/Objetivo: <b>{{ instance.dream.description }} ({{ instance.dream.get_status_display }})</b></p>
-                    {% endif %}
-                    <p style="font-size: 18px;">Moeda: <b>{{ instance.currency }}</b></p>
-                    <p style="font-size: 18px;">Número de Parcelas: <b>{{ instance.installments_number }}</b></p>
-                    <p style="font-size: 18px;">Fixo: <b>{{ instance.fixed }}</b></p>
-                    <p style="font-size: 18px;">Anual: <b>{{ instance.annual }}</b></p>
-                    <p style="font-size: 18px;">Lembrar: <b>{{ instance.remember }}</b></p>
-                    <p style="font-size: 18px;">Exibir na tela inicial: <b>{{ instance.home_screen }}</b></p>
-                    <p style="font-size: 18px;">Tipo: <b>{{ instance.type }}</b></p>
-                    <p style="font-size: 18px;">Efetivado: <b>{{ instance.effected }}</b></p>
+{% block styles %}
+<link rel="stylesheet" href="{% static 'css/transaction-detail.css' %}?v=4">
+{% endblock %}
 
-                    {% if instance.fuel_entry %}
-                    <section class="box-observation" aria-label="Dados do abastecimento">
-                        <h3>Abastecimento</h3>
-                        <p>Litros: <b>{{ instance.fuel_entry.liters|default_if_none:'Não informado' }}</b></p>
-                        <p>Total pago: <b>{{ instance.fuel_entry.amount_paid }} {{ instance.currency_id }}</b></p>
-                        <p>Preço efetivo por litro: <b>{{ instance.fuel_entry.price_per_liter|floatformat:3|default:'Dados insuficientes' }} {{ instance.currency_id }}</b></p>
-                        <p>Distância informada: <b>{{ instance.fuel_entry.distance_km|default_if_none:'Não informada' }} km</b></p>
-                        <p>Hodômetro: <b>{{ instance.fuel_entry.odometer_km|default_if_none:'Não informado' }} km</b></p>
-                        <p>Tanque cheio: <b>{{ instance.fuel_entry.full_tank|yesno:'Sim,Não,Não informado' }}</b></p>
-                        <p>Consumo pela distância informada: <b>{{ instance.fuel_entry.consumption|floatformat:2|default:'Dados insuficientes' }} km/l</b></p>
-                        <p>Custo pela distância informada: <b>{{ instance.fuel_entry.cost_per_km|floatformat:2|default:'Dados insuficientes' }} {{ instance.currency_id }}/km</b></p>
-                        {% if instance.fuel_entry.break_before %}<p>Há uma interrupção do acompanhamento antes deste abastecimento.</p>{% endif %}
-                    </section>
-                    {% endif %}
-                    {% if instance.observation %}
-                    <p style="font-size: 18px;">Observações:</p>
-                    <div class="box-observation">
-                        {{ instance.observation | linebreaks }}
+{% block content %}
+<article class="transaction-detail">
+    <form method="post">
+        <div class="box box-primary transaction-detail-summary">
+            <div class="box-body transaction-detail-heading">
+                <div>
+                    <p class="transaction-detail-eyebrow">Detalhes do lançamento</p>
+                    <h1>{{ instance.description }}</h1>
+                    <div class="transaction-detail-badges">
+                        <span class="transaction-detail-badge {% if instance.type == 'entrada' %}is-income{% endif %}">{{ instance.get_type_display }}</span>
+                        <span class="transaction-detail-badge {% if instance.effected %}is-confirmed{% endif %}">{% if instance.effected %}Efetivado{% else %}Pendente{% endif %}</span>
+                        {% if instance.source_type == 'pluggy_projection' %}<span class="transaction-detail-badge">Previsão</span>{% endif %}
                     </div>
-                    {% endif %}
-                    <br>
-                    {% if 'remover' in request.path %}
-                    <div class="btn-danger">
-                        <p>
-                        {% csrf_token %}
-                        {{ exclusion_form }}
-                        Sim, desejo excluir e estou ciente de que esta operação é irreversível.
-                        </p>
-                    </div>
-                    {% endif %}
                 </div>
-                <div class="box-footer">
-                    <a href="{{request.META.HTTP_REFERER}}"><input type="button" value="Voltar" class="btn btn-primary"></a>
-                    {% if 'remover' in request.path %}
-                    {% csrf_token %}
-                    <input type="submit" value="Excluir" class="btn btn-danger">
-                    {% else %}
-                    <a href="{% url urls.update instance.id %}" class="btn btn-primary">Editar</a>
-                    {% endif %}
+                <div class="transaction-detail-amount">
+                    <span>Valor do lançamento</span>
+                    <strong class="{% if instance.type == 'entrada' %}is-income{% endif %}">{{ instance.value|to_reais }}</strong>
+                    <small>{{ instance.currency }}</small>
                 </div>
-            </form>
+            </div>
         </div>
 
-    {% endblock content %}
+        {% if 'remover' in request.path %}
+        <div class="transaction-detail-notice is-danger" role="alert">
+            <strong>Excluir este lançamento?</strong>
+            <p>Você está prestes a excluir a movimentação {{ instance.description }} do dia {{ instance.posted_date }}. Esta operação é irreversível.</p>
+        </div>
+        {% endif %}
+        {% if instance.source_type == 'pluggy_projection' %}
+        <p class="transaction-detail-notice" role="status">Previsão calculada pelo MyFinance. Valor e vencimento aguardam confirmação bancária.</p>
+        {% endif %}
+
+        <div class="transaction-detail-panels">
+            <section class="box box-primary transaction-detail-panel" aria-labelledby="transaction-financial-title">
+                <div class="box-header"><h2 class="box-title" id="transaction-financial-title"><i class="fa-solid fa-receipt" aria-hidden="true"></i> Informações do lançamento</h2></div>
+                <div class="box-body">
+                <dl class="transaction-detail-fields">
+                    <div><dt>Data de lançamento</dt><dd>{{ instance.posted_date }}</dd></div>
+                    <div><dt>Data de efetivação</dt><dd>{{ instance.payment_date }}</dd></div>
+                    <div><dt>Categoria</dt><dd>{{ instance.category }}</dd></div>
+                    <div><dt>Subcategoria</dt><dd>{{ instance.subcategory }}</dd></div>
+                    {% if instance.account %}
+                    <div class="transaction-detail-wide"><dt>Conta</dt><dd>{{ instance.account }}</dd></div>
+                    {% endif %}
+                    {% if instance.card %}
+                    <div><dt>Cartão</dt><dd>{% if instance.card.icon %}<img src="{{ instance.card.icon.url }}" alt="">{% endif %}{{ instance.card }}</dd></div>
+                    <div><dt>Bandeira</dt><dd>{% if instance.card.flag.icon %}<img src="{{ instance.card.flag.icon.url }}" alt="">{% endif %}{{ instance.card.flag }}</dd></div>
+                    {% endif %}
+                    {% if instance.card_number %}
+                    <div><dt>Final do cartão</dt><dd>{{ instance.card_number.number }}</dd></div>
+                    {% endif %}
+                    <div><dt>Número de parcelas</dt><dd>{{ instance.installments_number }}</dd></div>
+                    {% if instance.dream %}
+                    <div class="transaction-detail-wide"><dt>Sonho / objetivo</dt><dd>{{ instance.dream.description }} <span class="transaction-detail-muted">({{ instance.dream.get_status_display }})</span></dd></div>
+                    {% endif %}
+                </dl>
+                </div>
+            </section>
+
+            <section class="box box-primary transaction-detail-panel" aria-labelledby="transaction-settings-title">
+                <div class="box-header"><h2 class="box-title" id="transaction-settings-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Preferências</h2></div>
+                <div class="box-body">
+                <dl class="transaction-detail-settings">
+                    <div><dt>Lançamento fixo</dt><dd class="{% if instance.fixed %}is-enabled{% endif %}">{{ instance.fixed|yesno:'Sim,Não' }}</dd></div>
+                    <div><dt>Recorrência anual</dt><dd class="{% if instance.annual %}is-enabled{% endif %}">{{ instance.annual|yesno:'Sim,Não' }}</dd></div>
+                    <div><dt>Lembrar lançamento</dt><dd class="{% if instance.remember %}is-enabled{% endif %}">{{ instance.remember|yesno:'Sim,Não' }}</dd></div>
+                    <div><dt>Exibir na tela inicial</dt><dd class="{% if instance.home_screen %}is-enabled{% endif %}">{{ instance.home_screen|yesno:'Sim,Não' }}</dd></div>
+                </dl>
+                </div>
+            </section>
+        </div>
+
+        {% include "transaction/elements/transaction_sources.html" %}
+
+        {% if instance.fuel_entry %}
+        <section class="box box-primary transaction-detail-panel transaction-detail-extra" aria-labelledby="transaction-fuel-title">
+                <div class="box-header"><h2 class="box-title" id="transaction-fuel-title"><i class="fa-solid fa-gas-pump" aria-hidden="true"></i> Abastecimento</h2></div>
+                <div class="box-body">
+            <dl class="transaction-detail-fields">
+                <div><dt>Litros</dt><dd>{{ instance.fuel_entry.liters|default_if_none:'Não informado' }}</dd></div>
+                <div><dt>Total pago</dt><dd>{{ instance.fuel_entry.amount_paid }} {{ instance.currency_id }}</dd></div>
+                <div><dt>Preço efetivo por litro</dt><dd>{{ instance.fuel_entry.price_per_liter|floatformat:3|default:'Dados insuficientes' }} {{ instance.currency_id }}</dd></div>
+                <div><dt>Distância informada</dt><dd>{{ instance.fuel_entry.distance_km|default_if_none:'Não informada' }} km</dd></div>
+                <div><dt>Hodômetro</dt><dd>{{ instance.fuel_entry.odometer_km|default_if_none:'Não informado' }} km</dd></div>
+                <div><dt>Tanque cheio</dt><dd>{{ instance.fuel_entry.full_tank|yesno:'Sim,Não,Não informado' }}</dd></div>
+                <div><dt>Consumo pela distância informada</dt><dd>{{ instance.fuel_entry.consumption|floatformat:2|default:'Dados insuficientes' }} km/l</dd></div>
+                <div><dt>Custo pela distância informada</dt><dd>{{ instance.fuel_entry.cost_per_km|floatformat:2|default:'Dados insuficientes' }} {{ instance.currency_id }}/km</dd></div>
+            </dl>
+            {% if instance.fuel_entry.break_before %}<p class="transaction-detail-notice">Há uma interrupção do acompanhamento antes deste abastecimento.</p>{% endif %}
+                </div>
+        </section>
+        {% endif %}
+        {% if instance.observation %}
+        <section class="box box-primary transaction-detail-panel transaction-detail-extra" aria-labelledby="transaction-notes-title">
+                <div class="box-header"><h2 class="box-title" id="transaction-notes-title"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> Observações</h2></div>
+                <div class="box-body">
+            <div class="transaction-detail-notes">{{ instance.observation|linebreaks }}</div>
+                </div>
+        </section>
+        {% endif %}
+
+        {% if 'remover' in request.path %}
+        <div class="transaction-detail-notice is-danger">
+            {% csrf_token %}
+            {{ exclusion_form }}
+            <p>Sim, desejo excluir e estou ciente de que esta operação é irreversível.</p>
+        </div>
+        {% endif %}
+        <div class="transaction-detail-actions">
+            <a href="{{ request.META.HTTP_REFERER|default:request.path }}" class="btn"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Voltar</a>
+            {% if 'remover' in request.path %}
+            <button type="submit" class="btn btn-danger">Excluir lançamento</button>
+            {% else %}
+            <a href="{% url urls.update instance.id %}" class="btn btn-primary"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar lançamento</a>
+            {% endif %}
+        </div>
+    </form>
+</article>
+{% endblock content %}

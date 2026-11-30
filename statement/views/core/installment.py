@@ -1,16 +1,17 @@
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.shortcuts import redirect
 from django.http import Http404
+from django.shortcuts import redirect
 from django.utils.decorators import method_decorator
 
+from statement.access import visible_card_numbers
 from statement.forms.core.installment import AdvanceInstallmentForm, InstallmentForm
-from statement.models import CardNumber, Installment
+from statement.models import Installment
 from statement.services.core.installment import InstallmentService
 from statement.services.core.transaction import TransactionService
+from statement.utils.transaction_provenance import transactions_sources
 from statement.views.base_view import BaseView
-from statement.access import visible_card_numbers
 
 
 class InstallmentView(BaseView):
@@ -113,10 +114,45 @@ class InstallmentView(BaseView):
 
     def _add_context_on_templatetags(self, request, instance):
         card_numbers = list(visible_card_numbers(request.user).values('id', 'number', 'name', 'card_id', 'home_screen'))
-        return {
-            'transactions': TransactionService.get_by_filter(installment=instance, user=request.user).order_by('paid', 'pk'),
+        transactions = TransactionService.get_by_filter(installment=instance, user=request.user).order_by('paid', 'pk')
+        context = {
+            'transactions': transactions,
             'card_numbers_json': card_numbers,
         }
+        if self._context not in {'detail', 'delete'}:
+            return context
+
+        transactions = transactions.select_related(
+            'currency', 'category', 'subcategory', 'account__bank', 'account__type',
+            'card__flag', 'card_number', 'dream',
+        )
+        rows = list(transactions)
+        sources = []
+        evidence = transactions_sources(rows, request.user)
+        for row in rows:
+            for source in evidence[row.pk]:
+                existing = next((item for item in sources if (
+                    item['title'] == source['title'] and item['rows'] == source['rows']
+                    and item['note'] == source['note']
+                )), None)
+                if existing:
+                    existing['installments'].append(row.paid)
+                else:
+                    sources.append({**source, 'installments': [row.paid]})
+        effected_count = sum(row.effected for row in rows)
+        context.update({
+            'transactions': transactions,
+            'first_transaction': rows[0] if rows else None,
+            'installment_count': len(rows),
+            'effected_count': effected_count,
+            'pending_count': len(rows) - effected_count,
+            'projection_count': sum(row.source_type == 'pluggy_projection' for row in rows),
+            'has_variable_values': len({row.value for row in rows}) > 1,
+            'first_payment_date': min((row.payment_date for row in rows), default=None),
+            'last_payment_date': max((row.payment_date for row in rows), default=None),
+            'transaction_sources': sources,
+        })
+        return context
 
     def _set_form(self, request, instance):
         """
