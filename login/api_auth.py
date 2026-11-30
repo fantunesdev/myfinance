@@ -2,6 +2,8 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.debug import sensitive_post_parameters
 from login.authentication import SecureJWTAuthentication, SecureSessionAuthentication, valid_token_policy
 from rest_framework import serializers
+from rest_framework.exceptions import Throttled, APIException
+from login.login_limits import check_login_attempt, login_succeeded, LoginThrottled, LoginUnavailable
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -21,7 +23,17 @@ class SecureTokenSerializer(TokenObtainPairSerializer):
     otp = serializers.CharField(required=False, allow_blank=True, write_only=True, max_length=64)
 
     def validate(self, attrs):
+        request = self.context.get('request')
+        try:
+            check_login_attempt(request, attrs.get(self.username_field, ''))
+        except LoginThrottled as error:
+            raise Throttled(wait=error.retry_after, detail='Aguarde antes de tentar entrar novamente.') from None
+        except LoginUnavailable:
+            error = APIException('A autenticação está temporariamente indisponível.')
+            error.status_code = 503
+            raise error from None
         TokenObtainSerializer.validate(self, attrs)
+        login_succeeded(attrs.get(self.username_field, ''))
         user = self.user
         if user.two_factor_enabled:
             request = self.context.get('request')

@@ -1,4 +1,5 @@
 import csv
+from itertools import islice
 import json
 import re
 import unicodedata
@@ -8,6 +9,8 @@ from django.db.models import Q
 
 from clients.transaction_classifier.transaction_classifier import TransactionClassifierClient
 from statement.models import AppConfig, CSVImportConfig, Transaction
+from statement.utils.import_budget import ImportBudget
+from django.core.exceptions import ValidationError
 from statement.services.core.account import AccountService
 from statement.services.core.card import CardService
 from statement.services.core.category import CategoryService
@@ -120,9 +123,14 @@ class FileHandlerService:
         """
         transactions = []
         fixed_matcher = FixedExpenseMatcher(self._user, self._account, self._card)
-        file_content = self._file.read().decode('utf-8-sig')
+        budget = ImportBudget()
+        file_content = budget.read(self._file).decode('utf-8-sig')
         reader = self._get_csv_reader(file_content)
-        for i, row in enumerate(reader, start=1):
+        rows = list(islice(reader, budget.max_rows + 1))
+        if len(rows) > budget.max_rows:
+            raise ValidationError('O arquivo excede o limite de linhas para importação.')
+        for i, row in enumerate(rows, start=1):
+            budget.check()
             row = self._normalize_csv_row(row)
             self._validate_csv_columns(row, i)
             date = row[self._date_column]
@@ -131,9 +139,7 @@ class FileHandlerService:
             installment_text = self._extract_installment_text(row)
             installment_paid, installments_number = self._parse_installment_numbers(installment_text)
             value = (
-                self._normalize_value(row[self._value_column])
-                if self._is_configurable_csv
-                else row[self._value_column]
+                self._normalize_value(row[self._value_column]) if self._is_configurable_csv else row[self._value_column]
             )
 
             if self._target_model in ('investment_transaction', 'investments_investmenttransaction'):
@@ -156,7 +162,12 @@ class FileHandlerService:
             event_type = identify_event(description, amount=amount, default='purchase')
             source_account = self._card.account if self._card else self._account
             source_app = getattr(getattr(source_account, 'bank', None), 'app_id', '') or ''
-            prediction_context = {'source_type': 'csv', 'source_app': source_app, 'event_type': event_type, 'merchant_description': statement_merchant(description, event_type)}
+            prediction_context = {
+                'source_type': 'csv',
+                'source_app': source_app,
+                'event_type': event_type,
+                'merchant_description': statement_merchant(description, event_type),
+            }
             fixed_source = {**prediction_context, 'original_description': description, 'value': value}
             ignored_fixed = fixed_matcher.annotate(fixed_source)
             predicted = {
@@ -166,10 +177,20 @@ class FileHandlerService:
             }
 
             # Only call classifier if global toggle enabled
+            prediction_limited = False
             try:
-                if not ignored_fixed and event_type not in ('card_payment', 'unknown') and AppConfig.get_solo().enable_transaction_classifier:
-                    microservice_client = TransactionClassifierClient(self._user)
-                    predicted = microservice_client.predict(description, source_category=source_category, **prediction_context)
+                if (
+                    not ignored_fixed
+                    and event_type not in ('card_payment', 'unknown')
+                    and AppConfig.get_solo().enable_transaction_classifier
+                ):
+                    if budget.allow_predictions():
+                        microservice_client = TransactionClassifierClient(self._user)
+                        predicted = microservice_client.predict(
+                            description, source_category=source_category, deadline=budget.deadline, **prediction_context
+                        )
+                    else:
+                        prediction_limited = True
             except Exception:
                 # On any failure, fallback to original values
                 predicted = {
@@ -178,6 +199,7 @@ class FileHandlerService:
                     'description': description,
                 }
 
+            budget.check()
             # If classifier returned a category id, instantiate to obtain type (entrada/saída)
             category = None
             if predicted.get('category_id'):
@@ -202,15 +224,30 @@ class FileHandlerService:
                 'value': value,
                 'source_category': source_category,
                 **prediction_context,
-                'needs_review': event_type != 'purchase',
-                'review_reason': 'Pagamento da fatura: confira os dados antes de importar.' if event_type == 'card_payment' else 'Confira o tipo de evento, valor e classificação antes de cadastrar.' if event_type != 'purchase' else '',
+                'needs_review': event_type != 'purchase' or prediction_limited,
+                'review_reason': 'Confira a classificação deste lançamento antes de cadastrar.'
+                if prediction_limited
+                else 'Pagamento da fatura: confira os dados antes de importar.'
+                if event_type == 'card_payment'
+                else 'Confira o tipo de evento, valor e classificação antes de cadastrar.'
+                if event_type != 'purchase'
+                else '',
                 'matching_fields': self._matching_fields,
             }
             duplicate = self._find_duplicate_transaction(transaction)
             if ignored_fixed:
-                transaction.update({key: fixed_source[key] for key in (
-                    'ignored_fixed_expense', 'fixed_transaction_id', 'event_type', 'fixed', 'review_reason',
-                )})
+                transaction.update(
+                    {
+                        key: fixed_source[key]
+                        for key in (
+                            'ignored_fixed_expense',
+                            'fixed_transaction_id',
+                            'event_type',
+                            'fixed',
+                            'review_reason',
+                        )
+                    }
+                )
             transaction.update(
                 {
                     'is_duplicate': duplicate is not None,
@@ -220,6 +257,7 @@ class FileHandlerService:
             transactions.append(transaction)
         if not transactions:
             raise ValueError('O arquivo está vazio.')
+        budget.check()
         return transactions
 
     @staticmethod
@@ -243,11 +281,7 @@ class FileHandlerService:
         if self._installment_column:
             required_columns.append(self._installment_column)
 
-        missing_columns = [
-            column
-            for column in required_columns
-            if column not in row
-        ]
+        missing_columns = [column for column in required_columns if column not in row]
         if missing_columns:
             columns = ', '.join(missing_columns)
             raise ValueError(f'Coluna(s) não encontrada(s) no CSV na linha {line_number}: {columns}')
@@ -303,7 +337,7 @@ class FileHandlerService:
 
         try:
             return str(Decimal(value).quantize(Decimal('0.01')))
-        except (InvalidOperation, ValueError):
+        except InvalidOperation, ValueError:
             return value
 
     def _find_duplicate_transaction(self, transaction):
@@ -385,7 +419,7 @@ class FileHandlerService:
             case 'value':
                 try:
                     return {'value': float(transaction.get('value'))}
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     return None
             case 'account':
                 return {'account': self._account} if self._account else {'account__isnull': True}
@@ -435,7 +469,8 @@ class FileHandlerService:
         :return: Lista de dicionários com os dados convertidos em notificações.
         """
         notifications_to_create = []
-        file_content = self._file.read().decode('utf-8')
+        budget = ImportBudget()
+        file_content = budget.read(self._file).decode('utf-8')
         # Obtém títulos habilitados, se o modelo existir e a query funcionar.
         try:
             from statement.services.core.notification_title import NotificationTitleService
@@ -446,7 +481,11 @@ class FileHandlerService:
             # não filtramos por título para evitar interromper o fluxo de importação.
             enabled_titles = None
 
-        for line_num, line in enumerate(file_content.splitlines(), 1):
+        lines = file_content.splitlines()
+        if len(lines) > budget.max_rows:
+            raise ValidationError('O arquivo excede o limite de linhas para importação.')
+        for line_num, line in enumerate(lines, 1):
+            budget.check()
             line = sanitize_utf8mb3(line)
             if not line.strip():
                 continue
@@ -469,7 +508,10 @@ class FileHandlerService:
 
             # Verifica se a notificação já existe (evita duplicata)
             existing = NotificationService.get_by_filter(
-                user=self._user, app=data['app'], title=data['title'], message=data['message'],
+                user=self._user,
+                app=data['app'],
+                title=data['title'],
+                message=data['message'],
             )
 
             if existing.exists():

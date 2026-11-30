@@ -597,3 +597,34 @@ Veja [Identidade e autenticação em duas etapas](docs/identidade-2fa.md) para
 configuração, regras de recuperação, automações e publicação. A migração
 `login.0009` e a atualização da imagem são necessárias. Configure e preserve
 `TWO_FACTOR_ENCRYPTION_KEY` em produção antes de ativar o primeiro autenticador.
+
+## Limites de operações e autenticação
+
+Planos manuais aceitam até 120 parcelas. O cálculo distribui centavos restantes
+entre as últimas parcelas, preservando o total. A edição de metadados mantém os
+valores de cada parcela. Parcelas recebidas do banco não são recalculadas; não há
+alteração automática de dados históricos.
+
+As prévias de importação possuem limites configuráveis no ambiente:
+
+| Variável | Padrão | Significado |
+| --- | --- | --- |
+| `IMPORT_MAX_BYTES` | `5242880` | Até 5 MiB por arquivo |
+| `IMPORT_MAX_ROWS` | `1000` | Linhas por arquivo, validadas antes da classificação |
+| `IMPORT_MAX_PREDICTIONS` | `100` | Chamadas reservadas ao classificador; até duas por linha |
+| `IMPORT_TIMEOUT_SECONDS` | `20` | Prazo compartilhado entre leitura, linhas e preditores |
+| `LOGIN_RATE_WINDOW` | `300` | Janela fixa de login em segundos |
+| `LOGIN_ACCOUNT_LIMIT` | `10` | Tentativas por conta na janela, somando web e JWT |
+| `LOGIN_IP_LIMIT` | `60` | Tentativas por origem na janela |
+
+Após a quota de classificação, as demais linhas permanecem na prévia para revisão
+manual. Arquivos que excedem tamanho, linhas ou prazo são rejeitados sem criar
+lançamentos. O prazo é conferido entre operações, com timeouts HTTP ajustados ao
+tempo restante; não interrompe à força uma consulta de banco em andamento.
+
+Login excedido retorna 429 e `Retry-After`; cache de proteção indisponível retorna
+503 antes de validar senha. Sucesso limpa o contador da conta, preservando o da
+origem. Redis deve ser compartilhado entre workers. A aplicação usa `REMOTE_ADDR`
+e não confia em headers encaminhados arbitrários; atrás de proxy essa origem
+pode ser compartilhada. O proxy TLS externo possui um limite adicional por IP
+real do cliente para POST de login/JWT/OAuth, sem limitar GET do formulário.

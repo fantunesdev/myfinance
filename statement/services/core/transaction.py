@@ -4,6 +4,7 @@ from dateutil.relativedelta import relativedelta
 from django.db import transaction as db_transaction
 from django.db.models import Q
 from statement.models import Transaction
+from statement.utils.installments import validate_installment_count
 from statement.services.base_service import BaseService
 
 
@@ -30,12 +31,14 @@ class TransactionService(BaseService):
         Sobrescreve o método 'create' da classe mãe redefinindo o atributo home_screen
         """
         instance = form.save(commit=False)
+        validate_installment_count(abs(instance.installments_number), allow_zero=True)
         from statement.utils.transaction_provenance import validate_notification_source
 
         validate_notification_source(instance, user)
         if instance.event_type == 'fixed_expense':
             if instance.type != 'saida':
                 from django.core.exceptions import ValidationError
+
                 raise ValidationError('A opção Despesa fixa só pode ser usada em despesas.')
             instance.fixed = True
         instance.home_screen = cls._set_home_screen(instance)
@@ -51,9 +54,20 @@ class TransactionService(BaseService):
         Sobrescreve o método 'update' da classe mãe redefinindo o atributo home_screen
         """
         instance = form.save(commit=False)
+        previous_count = cls.model.objects.values_list('installments_number', flat=True).get(pk=instance.pk)
+        if instance.installments_number != previous_count:
+            validate_installment_count(abs(instance.installments_number), allow_zero=True)
         from statement.utils.transaction_provenance import validate_notification_source
 
-        fields = ('source_category', 'original_description', 'merchant_description', 'source_type', 'source_app', 'event_type', 'source_notification_id')
+        fields = (
+            'source_category',
+            'original_description',
+            'merchant_description',
+            'source_type',
+            'source_app',
+            'event_type',
+            'source_notification_id',
+        )
         previous = cls.model.objects.values(*fields).get(pk=instance.pk)
         for field in fields:
             form_field = 'source_notification' if field == 'source_notification_id' else field

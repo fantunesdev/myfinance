@@ -320,4 +320,18 @@ GMAIL_REFRESH_TOKEN = os.getenv('GMAIL_REFRESH_TOKEN', '')
 GMAIL_REFRESH_TOKEN_FILE = os.getenv('GMAIL_REFRESH_TOKEN_FILE', '')
 
 TWO_FACTOR_ENCRYPTION_KEY = os.getenv('TWO_FACTOR_ENCRYPTION_KEY', '')
-OAUTH2_PROVIDER = {**globals().get('OAUTH2_PROVIDER', {}), 'OAUTH2_VALIDATOR_CLASS': 'login.oauth_validator.TwoFactorOAuthValidator'}
+OAUTH2_PROVIDER = {
+    **globals().get('OAUTH2_PROVIDER', {}),
+    'OAUTH2_VALIDATOR_CLASS': 'login.oauth_validator.TwoFactorOAuthValidator',
+}
+
+# Synchronous import budgets (outbound HTTP receives the remaining deadline).
+IMPORT_MAX_BYTES = int(os.getenv('IMPORT_MAX_BYTES', str(5 * 1024 * 1024)))
+IMPORT_MAX_ROWS = int(os.getenv('IMPORT_MAX_ROWS', '1000'))
+IMPORT_MAX_PREDICTIONS = int(os.getenv('IMPORT_MAX_PREDICTIONS', '100'))
+IMPORT_TIMEOUT_SECONDS = int(os.getenv('IMPORT_TIMEOUT_SECONDS', '20'))
+
+# Shared fixed-window limits; proxy-origin counts may be shared behind Nginx.
+LOGIN_RATE_WINDOW = int(os.getenv('LOGIN_RATE_WINDOW', '300'))
+LOGIN_ACCOUNT_LIMIT = int(os.getenv('LOGIN_ACCOUNT_LIMIT', '10'))
+LOGIN_IP_LIMIT = int(os.getenv('LOGIN_IP_LIMIT', '60'))

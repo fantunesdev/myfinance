@@ -7,6 +7,7 @@ from statement.services.core.category import CategoryService
 from statement.services.core.subcategory import SubcategoryService
 from statement.services.dream.dream import DreamService
 from statement.utils.datetime import DateTimeUtils
+from statement.utils.installments import MAX_INSTALLMENTS
 from statement.access import restrict_write_relations
 
 today = DateTimeUtils.today()
@@ -70,6 +71,14 @@ class TransactionForm(FuelEntryFormMixin, BaseForm):
             card_id = self.data.get('card') or self.initial.get('card')
             self.fields['card_number'].queryset = self.fields['card_number'].queryset.filter(card_id=card_id)
         self.setup_fuel_fields(user)
+
+    def clean_installments_number(self):
+        number = self.cleaned_data['installments_number']
+        # Negative counts exist in legacy imported metadata; they never expand a plan.
+        unchanged = self.instance.pk and number == self.instance.installments_number
+        if abs(number) > MAX_INSTALLMENTS and not unchanged:
+            raise forms.ValidationError(f'O limite é de {MAX_INSTALLMENTS} parcelas.')
+        return number
 
     def clean(self):
         cleaned = super().clean()

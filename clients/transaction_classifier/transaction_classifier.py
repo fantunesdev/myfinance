@@ -1,3 +1,5 @@
+import time
+
 from clients.transaction_classifier.base_microservice import BaseMicroserviceClient
 from clients.transaction_classifier.description_predictor import DescriptionPredictorClient
 from clients.transaction_classifier.subcategory_predictor import SubcategoryPredictorClient
@@ -23,13 +25,23 @@ class TransactionClassifierClient(BaseMicroserviceClient):
         self._handle_status_data(response)
         return response
 
-    def predict(self, description: str, category: str = '', source_category: str = '', **context):
+    def predict(self, description: str, category: str = '', source_category: str = '', *, deadline=None, **context):
         """
         Faz uma previsão
         """
+
+        def transport_options():
+            if deadline is None:
+                return {}
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError('Prazo da importação esgotado.')
+            # Connect and read each receive at most half the remaining budget.
+            return {'timeout': min(3, remaining / 2)}
+
         predicted = {}
-        predicted |= self.subcategory.predict(description, category, source_category, **context)
-        predicted |= self.description.predict(description, **context)
+        predicted |= self.subcategory.predict(description, category, source_category, **context, **transport_options())
+        predicted |= self.description.predict(description, **context, **transport_options())
         return predicted
 
     def start_job(self, job):

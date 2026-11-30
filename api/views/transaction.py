@@ -1,4 +1,5 @@
 import logging
+from decimal import Decimal, InvalidOperation
 import re
 from datetime import datetime
 
@@ -14,6 +15,7 @@ from api.serializers.base_serializer import BaseSerializer
 from api.serializers.transaction import TransactionSerializer
 from api.views.base_view import BaseView
 from statement.models import Transaction
+from statement.utils.installments import installment_values, validate_installment_count
 from statement.forms.core.transaction import TransactionForm
 from statement.access import visible_cards
 from statement.services.core.account import AccountService
@@ -46,17 +48,27 @@ class TransactionView(BaseView):
         if error is not None:
             return error
         from statement.services.core.fixed_imports import FixedExpenseMatcher
+
         fixed_match = FixedExpenseMatcher(
-            request.user, account=request.data.get('account'), card=request.data.get('card'),
+            request.user,
+            account=request.data.get('account'),
+            card=request.data.get('card'),
         ).find(request.data)
         if fixed_match:
-            return Response({
-                'detail': 'Cobrança de despesa fixa ignorada.', 'ignored': True,
-                'fixed_transaction_id': fixed_match,
-            }, status=status.HTTP_200_OK)
+            return Response(
+                {
+                    'detail': 'Cobrança de despesa fixa ignorada.',
+                    'ignored': True,
+                    'fixed_transaction_id': fixed_match,
+                },
+                status=status.HTTP_200_OK,
+            )
 
         description = request.data.get('description')
-        self._get_installments_number(description, request.data.get('installment_text'))
+        try:
+            self._get_installments_number(description, request.data.get('installment_text'))
+        except ValidationError, TypeError, ValueError:
+            return Response({'detail': 'Número de parcelas inválido ou acima do limite.'}, status=400)
 
         # Se for um parcelamento, mas não for a primeira parcela, a parcela já foi cadastrada anteriormente.
         if self._is_installment_but_not_first():
@@ -64,9 +76,8 @@ class TransactionView(BaseView):
 
         try:
             self._process_transaction_request(request)
-        except (ObjectDoesNotExist, ValueError, TypeError, ValidationError):
+        except ObjectDoesNotExist, ValueError, TypeError, ValidationError:
             return Response({'detail': 'Dados ou vínculos inválidos para este usuário.'}, status=400)
-
 
         duplicate = self._find_duplicate_transaction(request)
         if duplicate:
@@ -85,7 +96,7 @@ class TransactionView(BaseView):
             return self._handle_installment_creation(result)
 
         return result
-    
+
     def list(self, request):
         """
         Obtém todas as instâncias do modelo
@@ -143,7 +154,7 @@ class TransactionView(BaseView):
             installment_number = int(self.installment_info.group(1))
             # Retorna True se NÃO for a primeira parcela
             return installment_number != 1
-        except (ValueError, AttributeError, IndexError):
+        except ValueError, AttributeError, IndexError:
             return False
 
     def _process_transaction_request(self, request):
@@ -216,14 +227,14 @@ class TransactionView(BaseView):
             try:
                 installment_number = int(self.installment_info.group(1))
                 if installment_number == 1:
-                    value = float(request.data.get('value', 0))
+                    value = Decimal(str(request.data.get('value', 0)))
                     installments_number = int(request.data.get('installments_number'))
                     if request.data.get('installment_value_mode') == 'total':
-                        request.data['_duplicate_value'] = value / installments_number
+                        request.data['_duplicate_value'] = str(installment_values(value, installments_number)[0])
                     else:
                         request.data['_duplicate_value'] = request.data.get('value')
-                        request.data['value'] = value * installments_number
-            except (ValueError, AttributeError):
+                        request.data['value'] = str(value * installments_number)
+            except ValueError, AttributeError, InvalidOperation:
                 pass
 
     def _find_duplicate_transaction(self, request):
@@ -327,7 +338,7 @@ class TransactionView(BaseView):
                 try:
                     value = data.get('_duplicate_value') or data.get('value')
                     return {'value': float(value)}
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     return None
             case 'account':
                 account_id = self._get_fk_id(data.get('account'))
@@ -355,7 +366,7 @@ class TransactionView(BaseView):
             return 1
         try:
             return int(self.installment_info.group(1))
-        except (ValueError, AttributeError, IndexError):
+        except ValueError, AttributeError, IndexError:
             return 1
 
     def _normalize_date(self, value):
@@ -398,6 +409,8 @@ class TransactionView(BaseView):
         :return: Número de parcelas.
         """
         source = installment_text or description
+        if source and (not isinstance(source, str) or len(source) > 512):
+            raise ValidationError('Descrição de parcelamento inválida.')
         if not source:
             self.installment_info = None
             return 0
@@ -412,8 +425,10 @@ class TransactionView(BaseView):
         self.installment_info = installment_match
         try:
             # retorna o total de parcelas como inteiro
-            return int(installment_match.group(2))
-        except (ValueError, IndexError):
+            count = int(installment_match.group(2))
+            validate_installment_count(count)
+            return count
+        except ValueError, IndexError:
             return 0
 
     def _clean_description(self, description):
@@ -444,10 +459,15 @@ class TransactionView(BaseView):
         Necessário para que o serializer acesse query parameters como 'expand'.
         """
         from django.db.models import QuerySet
+
         if isinstance(instances, QuerySet):
             instances = instances.select_related(
-                'account__bank', 'card', 'card_number__card', 'dream',
-                'installment', 'source_notification__card',
+                'account__bank',
+                'card',
+                'card_number__card',
+                'dream',
+                'installment',
+                'source_notification__card',
             )
         context = {'request': request} if request else {}
         has_many = isinstance(instances, QuerySet) or isinstance(instances, (list, tuple))
@@ -464,9 +484,11 @@ class TransactionView(BaseView):
             kwargs['payment_date__month'] = month
         if account:
             from django.shortcuts import get_object_or_404
+
             kwargs['account'] = get_object_or_404(AccountService.model, pk=account, user=request.user)
         if card:
             from django.shortcuts import get_object_or_404
+
             kwargs['card'] = get_object_or_404(visible_cards(request.user), pk=card)
 
         home_screen = request.query_params.get('home_screen', '').lower() in ('true', '1', 'yes')
@@ -507,6 +529,8 @@ class TransactionView(BaseView):
             # CSV configurável
             transactions = file_handler.read_file(file_type='csv')
             return Response(transactions, status=status.HTTP_200_OK)
+        except ValidationError as error:
+            return Response({'errors': ' '.join(error.messages)}, status=400)
         except requests.exceptions.JSONDecodeError as e:
             logger.warning('Erro na conversão para JSON: %s', e)
             return Response({'errors': str(e)}, status=status.HTTP_400_BAD_REQUEST)

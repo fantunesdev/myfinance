@@ -14,7 +14,7 @@ class DescriptionPredictorClient(BaseMicroserviceClient):
         """
         return self._send_requisition('description_predictor/train', 'post')
 
-    def predict(self, description: str, **context):
+    def predict(self, description: str, timeout=None, **context):
         """
         Envia uma solicitação de previsão para o micro serviço
 
@@ -22,9 +22,12 @@ class DescriptionPredictorClient(BaseMicroserviceClient):
         :returns
         """
         body = {
-            'description': description, **context,
+            'description': description,
+            **context,
         }
-        return self._send_requisition('description_predictor/predict', 'post', body)
+        return self._send_requisition(
+            'description_predictor/predict', 'post', body, **({'timeout': timeout} if timeout is not None else {})
+        )
 
     def predict_batch(self, transactions: list):
         """

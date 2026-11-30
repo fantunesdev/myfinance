@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -34,7 +34,8 @@ def test_csv_import_preserves_bank_category_and_calls_predictor_with_separate_co
         config.get_solo.return_value.enable_transaction_classifier = True
         factory.return_value.predict.return_value = {'category_id': None, 'subcategory_id': None, 'description': 'Mercado'}
         rows = FileHandlerService(request).read_file()
-    factory.return_value.predict.assert_called_once_with('GREBOE CIA LTDA ME', source_category='SUPERMERCADO', source_type='csv', source_app='', event_type='purchase', merchant_description='GREBOE CIA LTDA ME')
+    factory.return_value.predict.assert_called_once_with('GREBOE CIA LTDA ME', source_category='SUPERMERCADO', deadline=ANY, source_type='csv', source_app='', event_type='purchase', merchant_description='GREBOE CIA LTDA ME')
+    assert factory.return_value.predict.call_args.kwargs['deadline'] > 0
     assert rows[0]['source_category'] == 'SUPERMERCADO'
     assert rows[0]['original_description'] == 'GREBOE CIA LTDA ME'
     assert rows[0]['description'] == 'Mercado'

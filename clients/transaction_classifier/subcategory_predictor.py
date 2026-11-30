@@ -14,7 +14,7 @@ class SubcategoryPredictorClient(BaseMicroserviceClient):
         """
         return self._send_requisition('subcategories_predictor/train', 'post')
 
-    def predict(self, description: str, category: str = '', source_category: str = '', **context):
+    def predict(self, description: str, category: str = '', source_category: str = '', timeout=None, **context):
         """
         Envia uma solicitação de previsão para o micro serviço
 
@@ -28,7 +28,9 @@ class SubcategoryPredictorClient(BaseMicroserviceClient):
             'source_category': source_category,
             **context,
         }
-        return self._send_requisition('subcategories_predictor/predict', 'post', body)
+        return self._send_requisition(
+            'subcategories_predictor/predict', 'post', body, **({'timeout': timeout} if timeout is not None else {})
+        )
 
     def predict_batch(self, transactions: list):
         """

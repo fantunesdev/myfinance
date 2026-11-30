@@ -15,6 +15,7 @@ from login.forms import user_forms
 from login.forms.password_form import PasswordChangeCustomForm
 from login.models import Profile
 from login import security
+from login.login_limits import check_login_attempt, login_succeeded, LoginThrottled, LoginUnavailable
 from login.security_views import require_recent, safe_destination
 from login.services import user_services
 from login.services.profile import ProfileService
@@ -62,12 +63,27 @@ def login_user(request):
     :request (django.http.HttpRequest): - Informações sobre o cabeçalho, método e outros dados da requisição.
     """
     if request.method == 'POST':
-        login_form = user_forms.LoginForm(data=request.POST)
+        login_form = user_forms.LoginForm(request=request, data=request.POST)
+        try:
+            check_login_attempt(request, request.POST.get('username', ''))
+        except (LoginThrottled, LoginUnavailable) as error:
+            # Do not render a bound AuthenticationForm: rendering its errors can authenticate.
+            login_form = user_forms.LoginForm()
+            messages.error(request, 'Aguarde um pouco antes de tentar entrar novamente.')
+            response = render(
+                request,
+                'user/login.html',
+                {'login_form': login_form},
+                status=429 if isinstance(error, LoginThrottled) else 503,
+            )
+            response['Retry-After'] = str(getattr(error, 'retry_after', 60))
+            return response
         if login_form.is_valid():
             username = login_form.cleaned_data['username']
             password = login_form.cleaned_data['password']
             user = authenticate(request, username=username, password=password)
             if user:
+                login_succeeded(username)
                 destination = safe_destination(request, request.POST.get('next') or request.GET.get('next'))
                 if security.begin_login(request, user, user.backend, destination=destination):
                     return redirect('two_factor_challenge')
@@ -150,14 +166,20 @@ def inactivity_logout(request):
 def edit_inactivity_logout(request):
     profile, _ = Profile.objects.get_or_create(user=request.user)
     form = user_forms.InactivityLogoutForm(
-        request.POST if request.method == 'POST' else None, instance=profile,
+        request.POST if request.method == 'POST' else None,
+        instance=profile,
     )
     if request.method == 'POST' and form.is_valid():
         form.save()
         return redirect('get_profile')
-    return render(request, 'base/form.html', {
-        'form': form, 'class_title': 'Privacidade e segurança',
-    })
+    return render(
+        request,
+        'base/form.html',
+        {
+            'form': form,
+            'class_title': 'Privacidade e segurança',
+        },
+    )
 
 
 @login_required
@@ -185,14 +207,20 @@ def get_profile(request):
             status = microservice_client.status()
             transaction_classifier = status['data']
     except Exception:
-        transaction_classifier = [
-            {
-                'ai': 'Transaction Classifier', 'name': name,
-                'description': f'{name.capitalize()} Predictor',
-                'status': 'Aguardando conexão com o classificador', 'date': None,
-            }
-            for name in ('subcategory', 'description')
-        ] if transaction_classifier_enabled else None
+        transaction_classifier = (
+            [
+                {
+                    'ai': 'Transaction Classifier',
+                    'name': name,
+                    'description': f'{name.capitalize()} Predictor',
+                    'status': 'Aguardando conexão com o classificador',
+                    'date': None,
+                }
+                for name in ('subcategory', 'description')
+            ]
+            if transaction_classifier_enabled
+            else None
+        )
 
     profile = ProfileService(request.user)
     fixed_expenses = FixedExpensesService.get_all(request.user)

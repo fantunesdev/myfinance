@@ -7,6 +7,7 @@ from django.forms.models import model_to_dict
 
 from statement.forms.core.transaction import TransactionForm
 from statement.models import Installment
+from statement.utils.installments import installment_values, validate_installment_count
 from statement.services.base_service import BaseService
 from statement.services.core.card import CardService
 from statement.services.core.transaction import TransactionService
@@ -36,6 +37,10 @@ class InstallmentService(BaseService):
         """
         if not transaction:
             raise ValueError("A instância de 'Transaction' é obrigatória para criar um Installment.")
+
+        validate_installment_count(transaction.installments_number)
+        # Validate and compute before any persistent mutation.
+        transaction._installment_values = installment_values(transaction.value, transaction.installments_number)
 
         installment = Installment.objects.create(
             posted_date=transaction.posted_date,
@@ -73,6 +78,7 @@ class InstallmentService(BaseService):
 
         :transaction (models.Transaction): Uma instância do model Transaction.
         """
+        validate_installment_count(transaction.installments_number)
         start = transaction.paid + 1
         stop = transaction.installments_number + 1
 
@@ -80,6 +86,8 @@ class InstallmentService(BaseService):
 
         for i in range(start, stop):
             next_transaction.paid = i
+            if hasattr(transaction, '_installment_values'):
+                next_transaction.value = transaction._installment_values[i - 1]
             next_transaction.payment_date = DateTimeUtils.add_months(next_transaction.payment_date, 1)
 
             # Cria um dicionário com os dados da transação atual (sem o id)
@@ -115,7 +123,8 @@ class InstallmentService(BaseService):
         """
         Obtém o valor da primeira parcela
         """
-        return transaction.value / transaction.installments_number
+        values = getattr(transaction, '_installment_values', None)
+        return values[0] if values else installment_values(transaction.value, transaction.installments_number)[0]
 
     @classmethod
     def _update_first_transaction(cls, transaction):
@@ -200,7 +209,8 @@ class InstallmentService(BaseService):
             return cls._update_received_plan(request, form, transactions)
         transactions_number = transactions.first().installments_number
         form_number = form.cleaned_data['installments_number']
-
+        if form_number != transactions_number:
+            validate_installment_count(form_number)
 
         match form_number:
             case n if n > transactions_number:
@@ -219,25 +229,41 @@ class InstallmentService(BaseService):
     @db_transaction.atomic
     def _update_received_plan(cls, request, form, transactions):
         from django.contrib.auth import get_user_model
+
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
         rows = list(transactions.select_for_update().order_by('paid', 'pk'))
         anchor = rows[0]
         if form.cleaned_data['installments_number'] != anchor.installments_number:
-            raise ValidationError('O total de parcelas recebidas deve ser corrigido na origem. Novas parcelas serão importadas pela Pluggy.')
+            raise ValidationError(
+                'O total de parcelas recebidas deve ser corrigido na origem. Novas parcelas serão importadas pela Pluggy.'
+            )
         # Source occurrences already contain individual amounts and billing dates.
         # Editing the plan must not recalculate these from the original purchase.
-        if (form.cleaned_data.get('posted_date') != anchor.posted_date
-                or form.cleaned_data.get('card') != anchor.card
-                or cls._is_truthy(form.cleaned_data.get('reorder_posted_dates'))):
+        if (
+            form.cleaned_data.get('posted_date') != anchor.posted_date
+            or form.cleaned_data.get('card') != anchor.card
+            or cls._is_truthy(form.cleaned_data.get('reorder_posted_dates'))
+        ):
             raise ValidationError('Altere as datas ou o cartão nas parcelas individuais deste parcelamento importado.')
         same_value = Decimal(str(form.cleaned_data['value'])) == Decimal(str(anchor.value))
         for row in rows:
             item = copy.copy(form)
             item.data = form.data.copy()
             item.cleaned_data = form.cleaned_data.copy()
-            preserve = ['paid', 'installment', 'installments_number', 'posted_date', 'payment_date',
-                        'source_type', 'source_app', 'event_type', 'original_description',
-                        'merchant_description', 'source_category', 'source_notification']
+            preserve = [
+                'paid',
+                'installment',
+                'installments_number',
+                'posted_date',
+                'payment_date',
+                'source_type',
+                'source_app',
+                'event_type',
+                'original_description',
+                'merchant_description',
+                'source_category',
+                'source_notification',
+            ]
             if same_value:
                 preserve.append('value')
             for name in preserve:
@@ -261,6 +287,12 @@ class InstallmentService(BaseService):
         reorder_posted_dates = cls._is_truthy(form.cleaned_data.get('reorder_posted_dates'))
         base_posted_date = form.cleaned_data.get('posted_date')
 
+        transactions = list(transactions)
+        preserve_values = (
+            bool(transactions)
+            and 'value' in form.cleaned_data
+            and (Decimal(str(form.cleaned_data['value'])) == Decimal(str(transactions[0].value)))
+        )
         for index, transaction in enumerate(transactions):
             if 'card' in form.data:
                 transaction.card = form.cleaned_data.get('card')
@@ -282,7 +314,14 @@ class InstallmentService(BaseService):
             else:
                 transaction.payment_date = DateTimeUtils.add_months(base_posted_date, index)
             transaction.paid = index + 1
-            transaction_form = cls._set_transaction_form(form, transaction)
+            item_form = form
+            if preserve_values:
+                item_form = copy.copy(form)
+                item_form.data = form.data.copy()
+                item_form.cleaned_data = form.cleaned_data.copy()
+                item_form.data['value'] = transaction.value
+                item_form.cleaned_data['value'] = transaction.value
+            transaction_form = cls._set_transaction_form(item_form, transaction)
             last_transaction = TransactionService.update(transaction_form, transaction)
         return last_transaction
 
