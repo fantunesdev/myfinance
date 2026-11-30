@@ -88,7 +88,7 @@
 .reconciliation-form { max-width: 800px; margin-top: 18px; }
 .reconciliation-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .reconciliation-field { min-width: 0; display: grid; gap: 7px; margin-bottom: 16px; }
-.reconciliation-field > label { font-size: 13px; font-weight: 600; }
+.reconciliation-field > label, .reconciliation-label-row > label { font-size: 13px; font-weight: 600; }
 .reconciliation-form input:not([type="checkbox"]), .reconciliation-form select,
 .reconciliation-form textarea {
     background: #202020;
@@ -134,3 +134,14 @@
     .reconciliation-facts dl { grid-template-columns: minmax(0, 1fr); }
     .reconciliation-facts dd { margin-bottom: 8px; }
 }
+
+.reconciliation-label-row, .reconciliation-action-row, .reconciliation-group-row { display: flex; align-items: center; gap: 8px; }
+.reconciliation-action-row > .btn { flex: 1; }
+.reconciliation-group-row > .reconciliation-group { flex: 1; }
+.reconciliation-info { display: inline-flex; align-items: center; margin-left: 5px; vertical-align: middle; flex-shrink: 0; }
+.reconciliation-info-button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid #9f7479; border-radius: 50%; background: #302124; color: #f1d6da; font: 600 13px sans-serif; cursor: help; }
+.reconciliation-info-button:focus-visible { outline: 2px solid #d99da6; outline-offset: 3px; }
+.reconciliation-tooltip { position: fixed; z-index: 1000; box-sizing: border-box; overflow-y: auto; padding: 14px 16px; border: 1px solid #8c6b70; border-radius: 6px; background: #242021; color: #eee; font-size: 13px; font-weight: 400; line-height: 1.6; text-align: left; white-space: normal; box-shadow: 0 6px 22px #0008; }
+.reconciliation-tooltip[hidden] { display: none; }
+.reconciliation-tooltip > strong { display: block; font-size: 14px; }
+.reconciliation-tooltip-paragraph { display: block; margin-top: 10px; }

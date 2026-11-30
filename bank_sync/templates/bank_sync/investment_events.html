@@ -9,13 +9,13 @@
     <div class="box-header reconciliation-header">
         <div>
             <a href="{% url 'investments_dashboard' %}" class="reconciliation-back">← Investimentos</a>
-            <h3>Conciliação de investimentos</h3>
+            <h3>Conciliação de investimentos <span data-reconciliation-help="overview"></span></h3>
             <p>Confira as pendências e consulte as movimentações já resolvidas.</p>
         </div>
         <form id="history-job" action="{% url 'investment_event_collect' %}" method="post">
             {% csrf_token %}
-            <button id="history-collect" class="btn btn-info" type="submit">Consultar Pluggy</button>
-            <button id="auto-link" class="btn btn-primary" type="button" data-url="{% url 'investment_auto_link' %}">Processar dados recebidos</button>
+            <div class="reconciliation-action-row"><button id="history-collect" class="btn btn-info" type="submit">Consultar Pluggy</button><span data-reconciliation-help="collect"></span></div>
+            <div class="reconciliation-action-row"><button id="auto-link" class="btn btn-primary" type="button" data-url="{% url 'investment_auto_link' %}">Processar dados recebidos</button><span data-reconciliation-help="process"></span></div>
             <small>Registra operações com dados completos e separa o que precisa de confirmação.</small>
         </form>
     </div>

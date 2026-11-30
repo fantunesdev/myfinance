@@ -64,6 +64,61 @@ async function post(url, data) {
     return jsonResponse(await fetch(url, { method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token }, body: JSON.stringify(data) }));
 }
+const reconciliationHelp = {
+    overview: `Esta tela confere o caminho do dinheiro: como ele entrou no caixa e em qual ativo foi aplicado. O caixa é o controle interno dessas entradas e saídas, não uma nova conta bancária.\n\nA revisar reúne pendências; Histórico reúne eventos registrados, vinculados ou ignorados; Extrato bancário mostra comprovantes para conferir débitos e créditos. Os contadores representam registros, não dinheiro.\n\nUm ativo pode já estar incluído no patrimônio por uma avaliação de saldo e ainda ter sua compra pendente no histórico. Conciliar documenta essa operação.`,
+    collect: `Busca na Pluggy os eventos e comprovantes disponíveis e agenda seu processamento. A cobertura depende do que a instituição fornece: uma operação pode aparecer no banco e ainda não ter chegado aqui.\n\nDados incompletos continuam para revisão. Esta consulta de movimentações não substitui as avaliações independentes conferidas no produto.`,
+    process: `Usa os dados já recebidos, sem consultar novamente a Pluggy. Tenta vincular registros existentes e registrar operações com informações completas e correspondência inequívoca.\n\nPode criar lançamentos financeiros comprovados; não é apenas uma simulação. Origem de dinheiro ausente, informações conflitantes e mais de uma correspondência mantêm a operação pendente.`,
+    group: `Use quando um único débito bancário paga várias compras. Exemplo: uma compra de R$ 600 e outra de R$ 400 pagas por um único débito de R$ 1.000. Cada compra continua no seu ativo; somente o comprovante é compartilhado.\n\nO checkbox seleciona esta compra e não abre outra lista. Abra as outras compras exibidas e marque o checkbox delas também. São necessárias pelo menos duas compras da mesma liquidação.\n\nDuas origens de dinheiro financiando uma única compra não são um grupo de compras: nesse caso, use Adicionar origem. Se não houver outra compra elegível na lista exibida, não existe outra operação disponível ali para agrupar.`,
+    transfer: `Selecione as duas pontas comprovadas de uma transferência de custódia: saída e entrada do mesmo ativo. Isso documenta a mudança de custódia sem criar um novo aporte externo. Uma ponta sozinha não forma a operação completa.`,
+    funding: `São as entradas no caixa que financiaram a compra. Exemplo: R$ 950 de resgate e R$ 50 de provento financiam uma compra de R$ 1.000.\n\nUse Adicionar origem quando houver mais de uma entrada. Distribua apenas os valores utilizados: a soma deve ser exatamente igual ao débito. Assim fica documentado como o dinheiro entrou no caixa e em qual ativo foi aplicado.`,
+    'Como deseja resolver?': `Registrar operação cria os lançamentos de uma compra, resgate ou provento ainda não registrados. Exige comprovantes e, para compras, a origem do dinheiro.\n\nVincular a um lançamento existente associa o evento da Pluggy a uma operação já registrada, sem repeti-la. Uma avaliação de saldo não equivale ao registro da compra.\n\nIgnorar com justificativa encerra a pendência sem criar lançamentos e preserva o motivo. Eventos anteriores à abertura conciliada e alterações da fonte têm opções próprias para preservar os registros anteriores.`,
+    'Lançamentos do MyFinance': `Mostra movimentações já registradas para este investimento, do tipo esperado, até sete dias antes ou depois do evento. Alguns resgates históricos também podem corresponder ao investimento consolidado de origem.\n\nSe estiver vazio, não foi encontrado lançamento compatível nessa seleção: a operação pode não ter sido registrada, estar em outro título ou data, ou existir apenas como avaliação de saldo. Não é uma lista de todos os lançamentos do aplicativo.\n\nPara um evento novo cuja operação não foi registrada, use Registrar operação. Para eventos históricos, confira os registros anteriores antes de decidir pelo vínculo ou descarte justificado.`,
+    'Liquidação na conta bancária': `É o comprovante da saída ou entrada efetiva de dinheiro na conta. Em uma compra, selecione o débito que pagou a aplicação; em um resgate ou provento, selecione o crédito recebido. Não é a origem que financiou a compra.\n\nAs opções são comprovantes efetivados em reais, da conexão correspondente, até sete dias antes ou depois, com o sentido esperado e sem vínculo com outra conciliação. Na confirmação, os valores também precisam corresponder.\n\nSe estiver vazio, o comprovante pode não ter sido recebido, estar fora do período, pendente, em outra moeda ou já utilizado. Consulte a Pluggy e confira o extrato; não escolha outro comprovante apenas para preencher o formulário.`,
+    'Entrada de origem': `É um crédito registrado no caixa, anterior ou do mesmo dia da compra, com valor ainda disponível. Pode vir de aporte, resgate ou provento.\n\nSe uma entrada esperada não aparece, pode estar sem registro no caixa, já ter sido utilizada ou ter data posterior à compra. Um título aparecer zerado não significa que o resgate foi registrado com sua entrada no caixa.\n\nConfira primeiro o registro do dinheiro de origem. Não crie um novo aporte externo para substituir um resgate ou provento ausente no histórico.`,
+    'Valor utilizado (R$)': `Informe quanto desta entrada financiou a compra. O campo é obrigatório: em branco não significa usar tudo. Selecionar a origem define o limite disponível, mas não preenche o valor utilizado.\n\nSe utilizou tudo, informe o valor disponível; se utilizou parte, informe somente essa parcela. O restante continua disponível para outras operações. Cada origem deve ser selecionada uma única vez, e a soma precisa fechar exatamente o débito.`,
+    'Custo comprovado da parcela vendida ou transferida (R$)': `É o principal ou custo de aquisição da parcela resgatada, vendida ou transferida, comprovado pelo histórico. Não é o saldo atual nem necessariamente o valor recebido. Permite separar devolução de principal de resultado realizado. Se faltarem provas, mantenha para revisão.`,
+    'Custo adicional comprovado da nota conjunta (R$)': `Informe apenas despesas adicionais comprovadas da liquidação conjunta que ainda não estejam incluídas nas compras. Se não houver, mantenha zero. Não some novamente uma taxa já contida nos valores recebidos.`,
+    'Justificativa da conferência': `Descreva o que foi conferido: data, valor, comprovante e, quando necessário, resgate ou provento de origem. Ao vincular ou ignorar, explique a correspondência ou o motivo de não criar lançamentos. A justificativa fica preservada no histórico.`,
+    'O que este evento representa?': `Escolha a natureza comprovada pelo extrato e pelos documentos. O rótulo da instituição pode ser ambíguo. Uma venda também exige quantidade e custo conhecidos; não escolha a natureza apenas para concluir a pendência.`,
+    'Como deseja conferir?': `Vincular associa o comprovante a um lançamento já registrado. Confirmar que já está incluído no histórico documenta essa conferência sem criar dinheiro. Quando disponível, Registrar resgate e compra exige as duas pontas comprovadas.`,
+};
+let helpNumber = 0;
+let openHelp;
+function helpIcon(topic, text) {
+    const wrapper = el('span', undefined, 'reconciliation-info');
+    const button = el('button', '?', 'reconciliation-info-button'); button.type = 'button';
+    button.setAttribute('aria-label', 'Ajuda');
+    const tooltip = el('span', undefined, 'reconciliation-tooltip');
+    tooltip.id = `reconciliation-tooltip-${++helpNumber}`;
+    tooltip.setAttribute('role', 'tooltip'); tooltip.hidden = true;
+    button.setAttribute('aria-describedby', tooltip.id);
+    tooltip.append(el('strong', topic));
+    for (const paragraph of text.split('\n\n')) tooltip.append(el('span', paragraph, 'reconciliation-tooltip-paragraph'));
+    let timer;
+    const close = () => { clearTimeout(timer); tooltip.hidden = true; if (openHelp?.wrapper === wrapper) openHelp = null; };
+    const showHelp = () => {
+        clearTimeout(timer);
+        if (openHelp?.wrapper !== wrapper) openHelp?.close();
+        const rect = button.getBoundingClientRect();
+        const above = window.innerHeight - rect.bottom < Math.min(280, rect.top);
+        const room = above ? rect.top - 20 : window.innerHeight - rect.bottom - 20;
+        tooltip.style.width = `${Math.min(440, window.innerWidth - 32)}px`;
+        tooltip.style.maxHeight = `${Math.max(100, Math.min(window.innerHeight * 0.65, room))}px`;
+        tooltip.hidden = false;
+        const box = tooltip.getBoundingClientRect();
+        tooltip.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - box.width - 12))}px`;
+        tooltip.style.top = `${Math.max(12, Math.min(above ? rect.top - box.height - 8 : rect.bottom + 8, window.innerHeight - box.height - 12))}px`;
+        openHelp = { wrapper, close, button, show: showHelp };
+    };
+    wrapper.append(button, tooltip);
+    wrapper.addEventListener('mouseenter', showHelp);
+    wrapper.addEventListener('mouseleave', () => { if (document.activeElement !== button) timer = setTimeout(close, 180); });
+    button.addEventListener('focus', showHelp);
+    button.addEventListener('click', showHelp);
+    wrapper.addEventListener('focusout', event => { if (!wrapper.contains(event.relatedTarget)) close(); });
+    return wrapper;
+}
+
 function field(id, label, control) {
     const wrapper = el('div', undefined, 'reconciliation-field');
     control.id = id;
@@ -72,7 +127,10 @@ function field(id, label, control) {
         caption.id = `${id}-label`;
         control.setAttribute('aria-labelledby', caption.id);
     } else caption.htmlFor = id;
-    wrapper.append(caption, control);
+    const heading = el('div', undefined, 'reconciliation-label-row');
+    heading.append(caption);
+    if (reconciliationHelp[label]) heading.append(helpIcon(label, reconciliationHelp[label]));
+    wrapper.append(heading, control);
     return wrapper;
 }
 function choices(options) {
@@ -306,7 +364,7 @@ function reviewForm(event, body, data, details) {
     const existingSection = section();
     const existing = multipleChoices(event.candidates.map(m => [String(m.id), `${date(m.date)} · ${movementKinds[m.type] || m.type} · ${amount(m.amount)}${m.legacy ? ` · ${m.investment__description} (registro consolidado)` : ''}${m.description ? ` · ${m.description.slice(0, 80)}` : ''}`]));
     existingSection.append(field(`${key}-existing`, 'Lançamentos do MyFinance', existing));
-    if (!event.candidates.length) existingSection.append(el('p', 'Não há lançamentos próximos a esta data para vincular.', 'reconciliation-help'));
+    if (!event.candidates.length) existingSection.append(el('p', 'Não foi encontrado lançamento do tipo esperado para este investimento até sete dias antes ou depois do evento. Uma avaliação de saldo não equivale ao registro da operação. Consulte a ajuda para conferir os próximos passos.', 'reconciliation-help'));
     if (event.candidates.some(m => m.legacy)) existingSection.append(el('p', 'Há um resgate compatível no investimento consolidado que financiou a abertura deste título. Confira a correspondência antes de vinculá-lo; o vínculo não move dinheiro.', 'reconciliation-help'));
     form.append(existingSection);
     const classificationSection = section();
@@ -318,13 +376,15 @@ function reviewForm(event, body, data, details) {
     const cashSection = section();
     const cash = multipleChoices(event.cash_candidates.map(c => [String(c.id), `${date(c.facts.date)} · ${c.facts.type === 'DEBIT' ? 'Débito' : 'Crédito'} ${amount(c.facts.amount, true)} · ${c.facts.description || 'Movimentação bancária'}`]));
     cashSection.append(field(`${key}-cash`, 'Liquidação na conta bancária', cash));
-    if (!event.cash_candidates.length) cashSection.append(el('p', 'Não há liquidações disponíveis nessa data. Consulte a Pluggy antes de registrar a operação.', 'reconciliation-help'));
+    if (!event.cash_candidates.length) cashSection.append(el('p', 'Não há comprovante bancário elegível. Ele pode não ter sido recebido, estar fora do período, pendente, em outra moeda ou já utilizado. Consulte a Pluggy e confira o extrato.', 'reconciliation-help'));
     form.append(cashSection);
     const principalSection = section();
     const principal = numeric(); principal.required = true;
     principalSection.append(field(`${key}-principal`, 'Custo comprovado da parcela vendida ou transferida (R$)', principal)); form.append(principalSection);
     const fundingSection = section();
-    fundingSection.append(el('h5', 'De onde saiu o dinheiro?'), el('p', 'Distribua o valor do débito entre as entradas de caixa utilizadas.', 'reconciliation-help'));
+    const fundingHeading = el('h5', 'De onde saiu o dinheiro?');
+    fundingHeading.append(helpIcon('De onde saiu o dinheiro?', reconciliationHelp.funding));
+    fundingSection.append(fundingHeading, el('p', 'Distribua o valor do débito entre as entradas de caixa utilizadas.', 'reconciliation-help'));
     const allocationRows = el('div');
     const available = data.credits.filter(c => c.date <= (event.facts.tradeDate || event.facts.date).slice(0, 10));
     let allocationNumber = 0;
@@ -343,7 +403,7 @@ function reviewForm(event, body, data, details) {
     const addOrigin = el('button', 'Adicionar origem', 'reconciliation-link'); addOrigin.type = 'button';
     addOrigin.addEventListener('click', addAllocation);
     if (available.length) addAllocation();
-    else fundingSection.append(el('p', 'Não há crédito de caixa elegível até esta data. Confira a entrada de origem antes de aplicar.', 'reconciliation-help'));
+    else fundingSection.append(el('p', 'Não há entradas de caixa com saldo disponível até a data da compra. A entrada pode estar sem registro, já utilizada ou ter data posterior. Confira o aporte, resgate ou provento que forneceu o dinheiro antes de registrar a compra.', 'reconciliation-help'));
     fundingSection.append(allocationRows, addOrigin); form.append(fundingSection);
     const feeSection = section();
     const sharedCost = numeric(); sharedCost.min = '0'; sharedCost.value = '0';
@@ -389,7 +449,12 @@ function reviewForm(event, body, data, details) {
             } else selected.delete(event.id);
             updateSelection();
         });
-        body.append(group);
+        const grouping = el('div', undefined, 'reconciliation-group-row');
+        grouping.append(group, helpIcon(event.kind === 'buy' ? 'Agrupar compras' : 'Transferência', reconciliationHelp[event.kind === 'buy' ? 'group' : 'transfer']));
+        body.append(grouping);
+        if (!(data.events || []).some(other => other.id !== event.id && other.state === 'new' && other.kind === event.kind && other.mapped !== false)) {
+            body.append(el('p', event.kind === 'buy' ? 'Não há outra compra elegível na lista exibida. O agrupamento exige pelo menos duas compras da mesma liquidação.' : 'A outra ponta da transferência não está disponível na lista exibida. As duas pontas são necessárias para confirmar o conjunto.', 'reconciliation-help'));
+        }
     }
     if (event.mapped === false) body.append(el('p', 'O investimento ainda precisa ser associado ao cadastro correto antes de vincular ou registrar a operação.', 'reconciliation-help'));
     form.addEventListener('submit', async e => {
@@ -544,3 +609,16 @@ byId('history-job').addEventListener('submit', async event => {
 byId('previous-page').addEventListener('click', () => { page--; clearSelection(); load(true); });
 byId('next-page').addEventListener('click', () => { page++; clearSelection(); load(true); });
 load();
+
+for (const slot of document.querySelectorAll('[data-reconciliation-help]')) {
+    const topic = slot.dataset.reconciliationHelp;
+    slot.append(helpIcon({ overview: 'Conciliação de investimentos', collect: 'Consulta à fonte', process: 'Processamento dos dados recebidos' }[topic], reconciliationHelp[topic]));
+}
+document.addEventListener('click', event => { if (openHelp && !openHelp.wrapper.contains(event.target)) openHelp.close(); });
+window.addEventListener('resize', () => openHelp?.close());
+document.addEventListener('keydown', event => { if (event.key === 'Escape') openHelp?.close(); });
+document.addEventListener('scroll', event => {
+    if (!openHelp || openHelp.wrapper.contains(event.target)) return;
+    if (openHelp.button.matches(':hover') || document.activeElement === openHelp.button) openHelp.show();
+    else openHelp.close();
+}, true);
