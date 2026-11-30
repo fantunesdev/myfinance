@@ -35,6 +35,7 @@ def bank_rows(user):
         facts__status='POSTED', facts__currencyCode='BRL',
     ).filter(
         Q(facts__type='CREDIT', facts__description__istartswith='Resgate - ')
+        | Q(facts__type='CREDIT', facts__description__istartswith='Vencimento Renda Fixa - ')
         | Q(facts__type='DEBIT', facts__description__istartswith='Aplicação - ')
         | Q(facts__type='DEBIT', facts__description__istartswith='Compra - Criptomoedas')
         | Q(facts__type='DEBIT', facts__description__istartswith='Débito B3 - ')

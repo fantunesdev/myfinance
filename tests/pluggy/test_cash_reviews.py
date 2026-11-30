@@ -106,6 +106,33 @@ class CashReviewTests(TestCase):
         with self.assertRaises(ValidationError):
             self.review(action='covered')
 
+    def test_fixed_income_maturity_is_visible_without_creating_a_cash_credit(self):
+        self.cash.facts.update(
+            description='Vencimento Renda Fixa - Lci Pre 180 Banco Inter S A',
+            date='2026-11-23T03:58:58.000Z', amount=5590.75,
+        )
+        self.cash.save()
+        before = list(Movement.objects.values())
+        request = RequestFactory().get('/', {'state': 'bank'})
+        request.user = self.user
+        data = json.loads(event_list(request).content)
+        self.assertEqual(data['summary']['bank_pending'], 1)
+        self.assertEqual(data['count'], 1)
+        self.assertEqual(data['bank_entries'][0]['id'], self.cash.pk)
+        self.assertEqual(data['bank_entries'][0]['candidates'], [])
+        self.assertIsNone(data['bank_entries'][0]['review'])
+        self.assertEqual(list(Movement.objects.values()), before)
+        self.assertFalse(bank_rows(self.other).filter(pk=self.cash.pk).exists())
+
+    def test_maturity_filter_requires_posted_brl_credit_and_specific_description(self):
+        base = {**self.cash.facts, 'description': 'Vencimento Renda Fixa - LCI'}
+        for changes in ({'type': 'DEBIT', 'amount': -100}, {'status': 'PENDING'},
+                        {'currencyCode': 'USD'}, {'description': 'Vencimento de boleto'}):
+            with self.subTest(changes=changes):
+                self.cash.facts = {**base, **changes}
+                self.cash.save()
+                self.assertFalse(bank_rows(self.user).filter(pk=self.cash.pk).exists())
+
     def test_api_requires_post_and_validates_revision(self):
         request = RequestFactory().get('/')
         request.user = self.user
