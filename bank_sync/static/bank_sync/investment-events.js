@@ -237,6 +237,7 @@ function bankRow(entry) {
     if (entry.review?.action !== 'apply') body.append(el('p', entry.purchase_options?.length
         ? 'O app identificou o resgate que financiou esta compra. Complete os dados que a instituição não informou para registrar o fluxo inteiro.'
         : entry.funding_for_debit ? 'Este resgate será registrado junto à compra de criptomoedas. Você não precisa cadastrar ou conferir as duas pontas separadamente.'
+        : entry.maturity_options?.length ? 'Confira o lote que venceu para registrar o resgate e disponibilizar o dinheiro no caixa. Se o valor já foi contabilizado no histórico, use a opção correspondente.'
         : 'Este comprovante é a evidência bancária da operação. Vinculá-lo a um lançamento existente não movimenta dinheiro.', 'reconciliation-help'));
     if (entry.previously_reviewed) body.append(el('p', 'A instituição alterou este comprovante. Confira a nova versão; a conferência anterior foi preservada.', 'reconciliation-help'));
     if (entry.trade?.state === 'conflict') body.append(el('p', 'A instituição alterou dados usados nesta operação. Os lançamentos foram preservados. Compare a alteração antes de manter os registros.', 'reconciliation-help'));
@@ -249,7 +250,7 @@ function bankRow(entry) {
         if (row.open && !built) {
             built = true;
             if (entry.review) {
-                body.append(el('p', entry.review.action === 'apply' ? 'Resgate e compra registrados pela integração.' : entry.review.action === 'link' ? 'Vinculado a lançamento existente.' : 'Conferido como já incluído no histórico.'),
+                body.append(el('p', entry.review.action === 'apply' ? entry.trade ? 'Resgate e compra registrados pela integração.' : 'Vencimento registrado no caixa após sua confirmação.' : entry.review.action === 'link' ? 'Vinculado a lançamento existente.' : 'Conferido como já incluído no histórico.'),
                     el('p', entry.review.evidence));
                 if (entry.trade) body.append(el('p', `${entry.trade.source} → ${entry.trade.investment} · ${entry.trade.quantity.replace('.', ',')} ${entry.trade.symbol} · custo de ${amount(entry.trade.amount)}. O valor da compra não é uma cotação atual.`));
                 if (entry.candidates.length) {
@@ -279,6 +280,7 @@ function bankForm(entry, body, details) {
     const actions = [['', 'Selecione como conferir']];
     if (entry.trade?.state === 'conflict') actions.push(['keep', 'Manter os registros após conferir a alteração']);
     else {
+        if (entry.maturity_options?.length) actions.push(['maturity', 'Registrar vencimento no caixa']);
         if (entry.purchase_options?.length) actions.push(['purchase', 'Registrar resgate e compra']);
         if (entry.candidates.length) actions.push(['link', 'Vincular a um lançamento existente']);
         actions.push(['covered', 'Confirmar que já está incluído no histórico']);
@@ -293,7 +295,11 @@ function bankForm(entry, body, details) {
     const evidence = el('textarea'); evidence.required = true;
     evidence.placeholder = 'Explique qual registro ou histórico já inclui esta movimentação.';
     const evidenceField = field(`${key}-evidence`, 'Justificativa da conferência', evidence);
-    form.append(field(`${key}-action`, 'Como deseja conferir?', action), existingSection, evidenceField);
+    if (actions.length === 2) {
+        action.value = actions[1][0];
+        form.append(el('p', `Ação disponível: ${actions[1][1]}`, 'reconciliation-help'));
+    } else form.append(field(`${key}-action`, 'Como deseja conferir?', action));
+    form.append(existingSection, evidenceField);
     const tradeSection = section();
     const source = choices((entry.purchase_options || []).map(c => [String(c.source_id), `${c.description} · resgate de ${amount(c.amount)}`]));
     const symbol = el('input'); symbol.type = 'text'; symbol.required = true; symbol.placeholder = 'Ex.: BTC';
@@ -302,7 +308,19 @@ function bankForm(entry, body, details) {
         field(`${key}-source`, 'Resgate de origem', source), field(`${key}-symbol`, 'Criptomoeda', symbol),
         field(`${key}-quantity`, 'Quantidade recebida', quantity));
     form.append(tradeSection);
-    if (!entry.candidates.length && !entry.purchase_options?.length) body.append(el('p', 'Não encontramos lançamento do mesmo valor e sentido próximo desta data. Se esta operação ainda não foi registrada, mantenha o comprovante pendente. A opção de histórico não cadastra compras ou resgates.', 'reconciliation-help'));
+    const maturitySection = section();
+    const maturitySource = choices([['', 'Selecione a LCI ou o lote que venceu'], ...(entry.maturity_options || []).map(c =>
+        [String(c.source_id), `${c.description} · principal ${amount(c.principal)}`])]);
+    maturitySource.required = true;
+    const maturityPreview = el('p', 'Selecione o lote para conferir os valores.', 'reconciliation-help');
+    maturityPreview.setAttribute('role', 'status');
+    const maturityConfirmation = el('input'); maturityConfirmation.type = 'checkbox'; maturityConfirmation.required = true;
+    const maturityLabel = el('label', undefined, 'reconciliation-choice');
+    maturityLabel.append(maturityConfirmation, el('span', 'Conferi o lote e confirmo que este crédito é o seu vencimento integral.'));
+    maturitySection.append(field(`${key}-maturity-source`, 'Investimento que venceu', maturitySource), maturityPreview,
+        el('p', 'Ao confirmar, o app registra o resgate do lote e a entrada no caixa. Depois, o valor fica disponível em Entrada de origem da compra. Isso não cria um aporte externo nem registra a nova compra.', 'reconciliation-help'), maturityLabel);
+    form.insertBefore(maturitySection, evidenceField);
+    if (!entry.candidates.length && !entry.purchase_options?.length && !entry.maturity_options?.length) body.append(el('p', 'Não encontramos lançamento do mesmo valor e sentido próximo desta data. Se esta operação ainda não foi registrada, mantenha o comprovante pendente. A opção de histórico não cadastra compras ou resgates.', 'reconciliation-help'));
     const submit = el('button', 'Confirmar conferência', 'btn btn-primary'); submit.type = 'submit';
     const cancel = el('button', 'Fechar revisão', 'reconciliation-link'); cancel.type = 'button';
     cancel.addEventListener('click', () => { details.open = false; });
@@ -310,18 +328,38 @@ function bankForm(entry, body, details) {
     let submitting = false;
     const refresh = () => {
         const purchasing = action.value === 'purchase';
+        const maturing = action.value === 'maturity';
+        show(maturitySection, maturing);
         show(existingSection, action.value === 'link'); show(tradeSection, purchasing);
         evidence.required = !purchasing;
+        evidence.placeholder = maturing ? 'Descreva como conferiu o lote e o vencimento no banco.' : 'Explique qual registro ou histórico já inclui esta movimentação.';
         evidenceField.hidden = purchasing;
-        submit.disabled = submitting || !action.value;
-        submit.textContent = purchasing ? 'Registrar resgate e compra' : 'Confirmar conferência';
+        submit.disabled = submitting || !action.value || (maturing && (!maturitySource.value || !maturityConfirmation.checked));
+        submit.textContent = purchasing ? 'Registrar resgate e compra' : maturing ? 'Registrar vencimento no caixa' : action.value === 'covered' ? 'Confirmar inclusão no histórico' : 'Confirmar conferência';
     };
+    maturitySource.addEventListener('change', () => {
+        maturityConfirmation.checked = false;
+        const option = (entry.maturity_options || []).find(c => String(c.source_id) === maturitySource.value);
+        maturityPreview.textContent = option
+            ? `Data: ${date(option.date)}. Principal: ${amount(option.principal)}. Recebido no caixa: ${amount(option.amount)}. Resultado líquido do lote: ${amount(option.net_gain)}.`
+            : 'Selecione o lote para conferir os valores.';
+        refresh();
+    });
+    maturityConfirmation.addEventListener('change', refresh);
     action.addEventListener('change', refresh);
     form.addEventListener('submit', async event => {
         event.preventDefault(); if (submitting) return;
         submitting = true; refresh();
         try {
-            if (action.value === 'purchase') {
+            if (action.value === 'maturity') {
+                const option = entry.maturity_options.find(c => String(c.source_id) === maturitySource.value);
+                if (!option || !maturityConfirmation.checked) throw Error('Selecione e confira o lote que venceu.');
+                await post(`${list.dataset.reviewBase}extrato/${entry.id}/`, {
+                    action: 'maturity', revision: entry.revision, source_id: option.source_id,
+                    confirmation: option.confirmation, evidence: evidence.value,
+                });
+                feedback('Vencimento registrado. O crédito está disponível em Entrada de origem da compra.');
+            } else if (action.value === 'purchase') {
                 const option = entry.purchase_options.find(c => String(c.source_id) === source.value);
                 await post(`${list.dataset.reviewBase}extrato/${entry.id}/comprar/`, {
                     revision: entry.revision, source_id: option.source_id, credit_id: option.credit_id,
@@ -615,7 +653,7 @@ async function load(force = false) {
         }
         byId('event-help').hidden = empty || stale;
         byId('event-help').textContent = bank
-            ? bankPrior ? 'Comprovantes anteriores à abertura conciliada, para consulta. Não são novas pendências e não foram marcados como conciliados individualmente.' : bankHistory ? 'Conferências do extrato, com a justificativa e os vínculos registrados.' : 'Abra um comprovante para vinculá-lo ao registro existente ou confirmar que já está incluído no histórico. Operações ainda não cadastradas devem continuar pendentes.'
+            ? bankPrior ? 'Comprovantes anteriores à abertura conciliada, para consulta. Não são novas pendências e não foram marcados como conciliados individualmente.' : bankHistory ? 'Conferências do extrato, com a justificativa e os vínculos registrados.' : 'Abra um comprovante para conferir as ações disponíveis: registrar um vencimento com lote identificado, vincular um lançamento existente ou confirmar que o valor já está incluído no histórico. Se faltarem dados para registrar a operação, mantenha-a pendente.'
             : pending ? 'Abra um evento para conferir e resolver a pendência.' : 'Eventos concluídos ficam disponíveis para consulta e não exigem outra ação.';
         byId('event-pagination').hidden = data.pages <= 1 || stale;
         byId('previous-page').disabled = page <= 1;

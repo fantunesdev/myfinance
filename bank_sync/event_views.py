@@ -209,6 +209,7 @@ def event_list(request):
                 )
     bank_entries = []
     if selected_state in ('bank', 'bank_history', 'bank_prior'):
+        from bank_sync.bank_maturities import maturity_options
         from bank_sync.bank_trades import purchase_options
         from bank_sync.models import InvestmentBankTrade
         from django.db.models import Q
@@ -224,6 +225,7 @@ def event_list(request):
                 'prior_to_baseline': cash.prior_to_baseline,
                 'previously_reviewed': not review and cash.reviews.exists(),
                 'purchase_options': purchase_options(cash) if not review else [],
+                'maturity_options': maturity_options(cash) if not review else [],
                 'trade': {'id': trade.pk, 'state': trade.state, 'investment': trade.investment.description,
                           'symbol': trade.investment.asset.symbol, 'quantity': format(trade.quantity, 'f'),
                           'amount': str(trade.amount), 'source': trade.source.investment.description} if trade else None,
@@ -265,6 +267,11 @@ def event_list(request):
 @api_errors
 def bank_review(request, pk):
     data = body(request)
+    if data.get('action') == 'maturity':
+        from bank_sync.bank_maturities import register_maturity
+        review, funding = register_maturity(request.user, pk, int(data['revision']),
+            int(data['source_id']), data.get('confirmation'), data.get('evidence', ''))
+        return JsonResponse({'review_id': review.pk, 'credit_id': funding.pk})
     if data.get('action') == 'keep':
         from bank_sync.bank_trades import keep_bank_trade
         trade = keep_bank_trade(request.user, pk, int(data['revision']), data.get('evidence', ''))
