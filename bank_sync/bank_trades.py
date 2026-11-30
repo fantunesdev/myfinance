@@ -309,24 +309,43 @@ def register_purchase(user, debit_id, revision, source_id, credit_id, symbol, qu
     if len(assets) > 1:
         raise ValidationError('Há mais de um cadastro da mesma criptomoeda; unifique a identificação primeiro.')
     name = 'Bitcoin' if symbol == 'BTC' else symbol
-    if assets:
-        asset = assets[0]
-    else:
-        description = name
-        if Asset.objects.filter(user=user, description=name, symbol=symbol).exists():
-            description += ' (BRL)'
-        asset = Asset(user=user, symbol=symbol, asset_type='crypto', currency='BRL', description=description)
-        asset.full_clean()
-        asset.save()
-    holdings = list(Investment.objects.filter(user=user, asset=asset, broker=source.investment.broker))
+    holdings = list(Investment.objects.filter(user=user, asset=assets[0], broker=source.investment.broker)) if assets else []
     if len(holdings) > 1:
         raise ValidationError('Há mais de uma posição dessa criptomoeda no mesmo banco.')
+    # A consolidated product lot has no coin symbol of its own. Reuse its
+    # unique, still-empty lot when the product valuation already represents
+    # the balance, instead of rejecting the purchase or creating a duplicate.
+    consolidated = []
     if not holdings:
-        from investments.services.products import ensure_unclassified_opening_is_not_already_assessed
-        ensure_unclassified_opening_is_not_already_assessed(user, source.investment.broker, 'crypto', event_date(debit.facts))
-    target = holdings[0] if holdings else Investment.objects.create(user=user, asset=asset, broker=source.investment.broker,
-        description=f'{name} ({source.investment.broker.description})', start_date=event_date(debit.facts),
-        notes='Compra registrada pelo extrato. Valor inicial pelo custo pago; a instituição não forneceu cotação atual.')
+        consolidated = list(Investment.objects.filter(
+            user=user, broker=source.investment.broker, product__asset_type='crypto',
+            product__valuation_policy='institution',
+        ).filter(transactions__isnull=True).select_related('product'))
+        if len(consolidated) > 1:
+            raise ValidationError('Há mais de uma posição consolidada vazia neste banco. Identifique o lote da compra antes de continuar.')
+    if not holdings:
+        if consolidated:
+            target = consolidated[0]
+            if target.start_date > event_date(debit.facts):
+                target.start_date = event_date(debit.facts)
+                target.save(update_fields=['start_date'])
+        else:
+            from investments.services.products import ensure_unclassified_opening_is_not_already_assessed
+            ensure_unclassified_opening_is_not_already_assessed(user, source.investment.broker, 'crypto', event_date(debit.facts))
+            if assets:
+                asset = assets[0]
+            else:
+                description = name
+                if Asset.objects.filter(user=user, description=name, symbol=symbol).exists():
+                    description += ' (BRL)'
+                asset = Asset(user=user, symbol=symbol, asset_type='crypto', currency='BRL', description=description)
+                asset.full_clean()
+                asset.save()
+            target = Investment.objects.create(user=user, asset=asset, broker=source.investment.broker,
+                description=f'{name} ({source.investment.broker.description})', start_date=event_date(debit.facts),
+                notes='Compra registrada pelo extrato. Valor inicial pelo custo pago; a instituição não forneceu cotação atual.')
+    else:
+        target = holdings[0]
     if target.transactions.filter(type='aporte', date=event_date(debit.facts), amount=net).exists():
         raise ValidationError('Há uma compra semelhante já registrada. Vincule-a antes de criar outra.')
     affected = set(plan['involved']) | {wallet.pk, target.pk}
