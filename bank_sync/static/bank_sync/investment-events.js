@@ -75,7 +75,7 @@ const reconciliationHelp = {
     'Lançamentos do MyFinance': `Mostra movimentações já registradas para este investimento, do tipo esperado, até sete dias antes ou depois do evento. Alguns resgates históricos também podem corresponder ao investimento consolidado de origem.\n\nSe estiver vazio, não foi encontrado lançamento compatível nessa seleção: a operação pode não ter sido registrada, estar em outro título ou data, ou existir apenas como avaliação de saldo. Não é uma lista de todos os lançamentos do aplicativo.\n\nSem lançamentos compatíveis, a opção de vínculo fica desabilitada. Para um evento novo cuja operação não foi registrada, use Registrar operação. Para eventos históricos, confira os registros anteriores antes de decidir pelo vínculo ou descarte justificado.`,
     'Liquidação na conta bancária': `É o comprovante da saída ou entrada efetiva de dinheiro na conta. Em uma compra, selecione o débito que pagou a aplicação; em um resgate ou provento, selecione o crédito recebido. Não é a origem que financiou a compra.\n\nAs opções são comprovantes efetivados em reais, da conexão correspondente, até sete dias antes ou depois, com o sentido esperado e sem vínculo com outra conciliação. Na confirmação, os valores também precisam corresponder.\n\nSe estiver vazio, o comprovante pode não ter sido recebido, estar fora do período, pendente, em outra moeda ou já utilizado. Consulte a Pluggy e confira o extrato; não escolha outro comprovante apenas para preencher o formulário.`,
     'Entrada de origem': `É um crédito registrado no caixa, anterior ou do mesmo dia da compra, com valor ainda disponível. Pode vir de aporte, resgate ou provento.\n\nSe uma entrada esperada não aparece, pode estar sem registro no caixa, já ter sido utilizada ou ter data posterior à compra. Um título aparecer zerado não significa que o resgate foi registrado com sua entrada no caixa.\n\nConfira primeiro o registro do dinheiro de origem. Não crie um novo aporte externo para substituir um resgate ou provento ausente no histórico.`,
-    'Valor utilizado (R$)': `Informe quanto desta entrada financiou a compra. O campo é obrigatório: em branco não significa usar tudo. Selecionar a origem define o limite disponível, mas não preenche o valor utilizado.\n\nSe utilizou tudo, informe o valor disponível; se utilizou parte, informe somente essa parcela. O restante continua disponível para outras operações. Cada origem deve ser selecionada uma única vez, e a soma precisa fechar exatamente o débito.`,
+    'Valor utilizado (R$)': `Informe quanto desta entrada financiou a compra. Ao selecionar a origem, o campo é preenchido com todo o saldo disponível. O valor continua editável e obrigatório.\n\nSe utilizou tudo, mantenha o valor preenchido; se utilizou parte, ajuste para a parcela utilizada. O restante continua disponível para outras operações. Cada origem deve ser selecionada uma única vez, e a soma precisa fechar exatamente o débito.`,
     'Custo comprovado da parcela vendida ou transferida (R$)': `É o principal ou custo de aquisição da parcela resgatada, vendida ou transferida, comprovado pelo histórico. Não é o saldo atual nem necessariamente o valor recebido. Permite separar devolução de principal de resultado realizado. Se faltarem provas, mantenha para revisão.`,
     'Custo adicional comprovado da nota conjunta (R$)': `Informe apenas despesas adicionais comprovadas da liquidação conjunta que ainda não estejam incluídas nas compras. Se não houver, mantenha zero. Não some novamente uma taxa já contida nos valores recebidos.`,
     'Justificativa da conferência': `Descreva o que foi conferido: data, valor, comprovante e, quando necessário, resgate ou provento de origem. Ao vincular ou ignorar, explique a correspondência ou o motivo de não criar lançamentos. A justificativa fica preservada no histórico.`,
@@ -160,6 +160,46 @@ function show(section, visible) { section.hidden = !visible; section.disabled = 
 function numeric() {
     const input = el('input');
     input.type = 'number'; input.min = '0.01'; input.step = '0.01';
+    return input;
+}
+function readFundingAmount(value) {
+    const raw = value.trim();
+    if (!raw) return '';
+    let normalized;
+    if (/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{0,2})?$/.test(raw)) {
+        normalized = raw.replaceAll('.', '').replace(',', '.');
+    } else if (/^\d+\.\d{1,2}$/.test(raw)) normalized = raw;
+    else return null;
+    const [whole, cents = ''] = normalized.split('.');
+    return `${whole.replace(/^0+(?=\d)/, '')}.${cents.padEnd(2, '0')}`;
+}
+function formatFundingAmount(value) {
+    if (!value) return '';
+    const [whole, cents] = value.split('.');
+    return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${cents}`;
+}
+function validateFundingAmount(input) {
+    const value = readFundingAmount(input.value);
+    let error = '';
+    if (value === null) error = 'Informe um valor no formato 1.234,56, com até duas casas decimais.';
+    else if (value) {
+        const cents = BigInt(value.replace('.', ''));
+        if (cents <= 0n) error = 'Informe um valor maior que zero.';
+        else if (input.dataset.maximum && cents > BigInt(readFundingAmount(input.dataset.maximum).replace('.', ''))) {
+            error = 'O valor utilizado não pode superar o saldo disponível desta origem.';
+        }
+    }
+    input.setCustomValidity(error);
+    return value;
+}
+function fundingAmountInput() {
+    const input = el('input');
+    input.type = 'text'; input.inputMode = 'decimal'; input.placeholder = '0,00';
+    input.addEventListener('input', () => validateFundingAmount(input));
+    input.addEventListener('blur', () => {
+        const value = validateFundingAmount(input);
+        if (value) input.value = formatFundingAmount(value);
+    });
     return input;
 }
 function reviewOpen() { return Boolean(list.querySelector('details[data-review][open]')); }
@@ -448,8 +488,13 @@ function reviewForm(event, body, data, details) {
         const row = el('div', undefined, 'reconciliation-allocation');
         const credit = choices([['', 'Selecione uma entrada'], ...available.map(c => [String(c.id), `${date(c.date)} · ${amount(c.available)} disponíveis${c.notes ? ` · ${c.notes.slice(0, 65)}` : ''}`])]);
         credit.required = true; credit.dataset.credit = 'true';
-        const value = numeric(); value.required = true; value.dataset.amount = 'true';
-        credit.addEventListener('change', () => { value.max = available.find(c => String(c.id) === credit.value)?.available || ''; });
+        const value = fundingAmountInput(); value.required = true; value.dataset.amount = 'true';
+        credit.addEventListener('change', () => {
+            const balance = available.find(c => String(c.id) === credit.value)?.available || '';
+            value.dataset.maximum = balance;
+            value.value = formatFundingAmount(balance);
+            validateFundingAmount(value);
+        });
         const remove = el('button', 'Remover', 'reconciliation-link'); remove.type = 'button';
         remove.addEventListener('click', () => row.remove());
         row.append(field(`${key}-credit-${index}`, 'Entrada de origem', credit), field(`${key}-amount-${index}`, 'Valor utilizado (R$)', value), remove);
@@ -557,7 +602,7 @@ function reviewForm(event, body, data, details) {
             if (action.value === 'link' && !checkedIds(existing).length) throw Error('Marque ao menos um lançamento do MyFinance para vincular.');
             if (action.value === 'apply' && event.kind !== 'transfer' && !checkedIds(cash).length) throw Error('Marque a liquidação na conta bancária antes de registrar a operação.');
             const grouped = action.value === 'apply' && selected.has(event.id) && selected.size > 1;
-            const allocations = !fundingSection.hidden ? [...allocationRows.children].map(row => ({ credit_id: Number(row.querySelector('[data-credit]').value), amount: row.querySelector('[data-amount]').value })) : [];
+            const allocations = !fundingSection.hidden ? [...allocationRows.children].map(row => ({ credit_id: Number(row.querySelector('[data-credit]').value), amount: readFundingAmount(row.querySelector('[data-amount]').value) })) : [];
             if (new Set(allocations.map(a => a.credit_id)).size !== allocations.length) throw Error('Selecione cada entrada de origem uma única vez.');
             await post(`${list.dataset.reviewBase}${event.id}/`, {
                 revision: event.revision, action: action.value, evidence: evidence.value,
