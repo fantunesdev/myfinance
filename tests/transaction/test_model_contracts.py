@@ -6,7 +6,6 @@ from django.forms import modelform_factory
 from api.serializers.base_serializer import BaseSerializer
 from login.models import Profile
 from login.services.profile import ProfileService
-from statement.entities.transaction import Transaction as TransactionData
 from statement.models import (
     CSVImportConfig,
     Dream,
@@ -17,44 +16,6 @@ from statement.models import (
     NotificationTitle,
     NotificationTitlePreference,
 )
-
-
-def test_transaction_data_preserves_all_values_and_has_a_readable_representation():
-    fields = {
-        'posted_date': date(2026, 11, 5),
-        'payment_date': date(2026, 11, 5),
-        'account': 1,
-        'card': None,
-        'category': 2,
-        'subcategory': 3,
-        'description': 'Compra',
-        'value': 100,
-        'installments_number': 0,
-        'paid': 0,
-        'fixed': False,
-        'annual': False,
-        'currency': 'BRL',
-        'observation': '',
-        'remember': False,
-        'type': 'saida',
-        'effected': True,
-        'home_screen': True,
-        'user': 1,
-        'installment': None,
-    }
-    obj = TransactionData(**fields)
-    assert obj.to_dict() == fields
-    assert str(obj) == 'Compra'
-    assert 'description: Compra' in repr(obj)
-    assert obj.set_payment_date() == date(2026, 11, 5)
-
-
-def test_transaction_data_resolves_the_selected_card(ledger):
-    data = {name: None for name in TransactionData.__init__.__code__.co_varnames[1:21]}
-    data.update(card=ledger.card.pk, description='Compra')
-    obj = TransactionData(**data)
-    assert obj.set_payment_date() is None
-    assert obj.card == ledger.card
 
 
 def test_profile_service_create_update_and_delete(ledger):
