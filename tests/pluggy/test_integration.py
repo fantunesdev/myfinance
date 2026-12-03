@@ -22,7 +22,6 @@ from bank_sync.models import (
     BankConnection,
     ExternalAccount,
     ExternalBill,
-    ExternalCardIdentifier,
     ExternalTransaction,
     ProjectedInstallment,
     SyncRun,

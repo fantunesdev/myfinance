@@ -24,7 +24,6 @@ from statement.services.core.category import CategoryService
 from statement.services.core.file_handler import FileHandlerService
 from statement.services.core.installment import InstallmentService
 from statement.services.core.transaction import TransactionService
-from statement.utils.datetime import DateTimeUtils
 from statement.views.core.transaction import TransactionView as StatementView
 
 logger = logging.getLogger('myfinance')

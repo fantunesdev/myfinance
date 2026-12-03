@@ -1,15 +1,9 @@
-import json
-
-from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.shortcuts import redirect
-from django.utils.decorators import method_decorator
-from django.utils.timezone import now
 
 from statement.forms.core.card import CardForm, CardNumberFormSet
 from statement.models import Card
 from statement.services.core.card import CardService
-from statement.services.core.notification import NotificationService
 from statement.views.base_view import BaseView
 
 

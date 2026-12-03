@@ -18,7 +18,7 @@ from social_django.models import UserSocialAuth
 from login.models import Profile, User
 from login.pipeline import SocialLoginError
 from login import security
-from login.security_views import safe_destination, require_recent
+from login.security_views import safe_destination
 from social_django.utils import psa
 from social_core.actions import do_complete
 

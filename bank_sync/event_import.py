@@ -1,5 +1,4 @@
 """Import complete post-opening events; missing facts remain explicit exceptions."""
-from collections import Counter
 from decimal import Decimal
 import hashlib
 import json

@@ -10,7 +10,7 @@ from django.utils import timezone
 from bank_sync.cash_reviews import bank_rows, candidates, review_cash
 from bank_sync.investment_events import classify, event_date, legacy_link_candidates, operation_for, reconcile
 from bank_sync.models import (BankConnection, ExternalInvestment, InvestmentCashEvidence,
-                             InvestmentCashReview, InvestmentEvent, InvestmentHistoryJob)
+                             InvestmentEvent, InvestmentHistoryJob)
 from investments.models import InvestmentTransaction as Movement
 from investments.services.transaction import InvestmentTransactionService as Service
 from investments.events import investment_atomic, mark_changed

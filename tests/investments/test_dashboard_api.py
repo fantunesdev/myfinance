@@ -8,7 +8,6 @@ from channels.testing import WebsocketCommunicator
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.db import transaction
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import include, path
 from rest_framework.test import APIRequestFactory, force_authenticate

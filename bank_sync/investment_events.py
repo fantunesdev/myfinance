@@ -13,8 +13,6 @@ from bank_sync.models import (
     InvestmentEventRevision,
     ReconciledInvestmentOperation,
     CashAllocation,
-    InvestmentReconciliationBaseline,
-    InvestmentHistoryJob,
     InvestmentCashEvidence,
 )
 from bank_sync.services import configured_reader

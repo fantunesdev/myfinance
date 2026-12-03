@@ -1,8 +1,7 @@
-from datetime import date, datetime
+from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
 from django.db import transaction as db_transaction
-from django.db.models import Q
 from statement.models import Transaction
 from statement.utils.installments import validate_installment_count
 from statement.services.base_service import BaseService

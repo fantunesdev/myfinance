@@ -2,7 +2,7 @@ import secrets
 import time
 
 from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth import authenticate, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import SetPasswordForm
 from django.http import JsonResponse
@@ -16,7 +16,7 @@ from login.forms.password_form import PasswordChangeCustomForm
 from login.models import Profile
 from login import security
 from login.login_limits import check_login_attempt, login_succeeded, LoginThrottled, LoginUnavailable
-from login.security_views import require_recent, safe_destination
+from login.security_views import safe_destination
 from login.services import user_services
 from login.services.profile import ProfileService
 from statement.models import AppConfig

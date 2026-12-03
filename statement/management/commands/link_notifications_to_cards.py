@@ -2,7 +2,6 @@ from django.core.management.base import BaseCommand
 
 from statement.models import Notification
 from statement.services.core.card import CardService
-from statement.services.core.notification import NotificationService
 
 
 class Command(BaseCommand):

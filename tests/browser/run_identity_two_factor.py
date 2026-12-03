@@ -57,7 +57,7 @@ def main():
         from django.core.management import call_command
         from django.core import mail
         from django_otp.oath import TOTP
-        from login.models import User, TwoFactorDevice, RecoveryCode, AccountEmailDelivery
+        from login.models import User, TwoFactorDevice, RecoveryCode
         from login.account_email import process_account_email
         from login import security
         from social_django.models import UserSocialAuth

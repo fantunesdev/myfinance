@@ -1,4 +1,3 @@
-import json
 
 from statement.services.core.card import CardService
 

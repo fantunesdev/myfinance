@@ -9,7 +9,7 @@ from django.utils.dateparse import parse_datetime
 
 from bank_sync.bank_trades import purchase_options, register_purchase
 from bank_sync.models import (BankConnection, ExternalInvestment, InvestmentBankTrade, InvestmentCashEvidence,
-    InvestmentCashReview, InvestmentEvent, InvestmentHistoryJob, InvestmentReconciliationBaseline,
+    InvestmentEvent, InvestmentHistoryJob, InvestmentReconciliationBaseline,
     InvestmentSnapshot, ReconciledInvestmentOperation)
 from bank_sync.event_views import bank_purchase
 from investments.models import Asset, Broker, Investment, InvestmentTransaction as M

@@ -1,5 +1,4 @@
 from datetime import date
-from decimal import Decimal
 from uuid import uuid4
 from django.test import TestCase
 from django.utils import timezone
@@ -14,7 +13,7 @@ from bank_sync.models import (
     ReconciledInvestmentOperation,
 )
 from bank_sync.investment_events import reconcile, classify, legacy_link_candidates
-from investments.models import Asset, Broker, Investment, InvestmentTransaction
+from investments.models import Asset, Investment, InvestmentTransaction
 from investments.services.investment import InvestmentService
 from investments.services.transaction import InvestmentTransactionService
 from login.models import User

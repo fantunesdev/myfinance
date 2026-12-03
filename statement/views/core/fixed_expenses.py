@@ -5,7 +5,6 @@ from statement.forms.core.fixed_expenses import FixedExpensesForm
 from statement.models import FixedExpenses
 from statement.services.core.fixed_expenses import FixedExpensesService
 from statement.services.core.transaction import TransactionService
-from statement.utils.datetime import DateTimeUtils
 from statement.views.base_view import BaseView
 from statement.views.core.transaction import TransactionView
 

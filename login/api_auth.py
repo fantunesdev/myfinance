@@ -1,12 +1,11 @@
 from django.utils.decorators import method_decorator
 from django.views.decorators.debug import sensitive_post_parameters
-from login.authentication import SecureJWTAuthentication, SecureSessionAuthentication, valid_token_policy
+from login.authentication import SecureJWTAuthentication as SecureJWTAuthentication  # noqa: F401
+from login.authentication import valid_token_policy
 from rest_framework import serializers
 from rest_framework.exceptions import Throttled, APIException
 from login.login_limits import check_login_attempt, login_succeeded, LoginThrottled, LoginUnavailable
-from rest_framework.authentication import SessionAuthentication
-from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
-from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import (
     TokenObtainPairSerializer,
     TokenObtainSerializer,

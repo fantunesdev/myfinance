@@ -2,7 +2,7 @@ from django import forms
 
 from statement.forms.base_form import BaseForm
 from statement.forms.fuel_entry import FuelEntryFormMixin
-from statement.models import CardNumber, Dream, Transaction
+from statement.models import Dream, Transaction
 from statement.services.core.category import CategoryService
 from statement.services.core.subcategory import SubcategoryService
 from statement.services.dream.dream import DreamService

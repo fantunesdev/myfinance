@@ -2,8 +2,8 @@ import pytest
 from django.core.cache import cache
 from django.test import Client, RequestFactory, override_settings
 
-from login.login_limits import check_login_attempt, login_succeeded, LoginThrottled, LoginUnavailable
-from tests.security.test_identity_two_factor import web, account
+from login.login_limits import check_login_attempt, login_succeeded, LoginThrottled
+from tests.security.test_identity_two_factor import account
 
 pytestmark = pytest.mark.django_db
 

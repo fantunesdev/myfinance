@@ -1,5 +1,4 @@
 from datetime import date, timedelta
-from decimal import Decimal
 from io import StringIO
 import json
 from unittest.mock import Mock, patch
@@ -11,7 +10,6 @@ from django.test import TestCase, RequestFactory
 from django.utils import timezone
 
 from bank_sync.auto_reconciliation import auto_reconcile
-from bank_sync.cash_reviews import bank_rows
 from bank_sync.event_views import auto_link, event_list
 from bank_sync.investment_events import collect, reconcile
 from bank_sync.models import (BankConnection, ExternalInvestment, InvestmentCashEvidence, InvestmentCashReview,

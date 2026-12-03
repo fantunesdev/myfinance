@@ -1,13 +1,10 @@
-import hashlib
 import re
 import time
-from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
 from cryptography.fernet import Fernet
 from django.conf import settings
-from django.contrib import messages
 from django.contrib.auth import get_user
 from django.core import mail
 from django.core.cache import cache
@@ -17,15 +14,14 @@ from django.test import Client, RequestFactory, override_settings
 from django.urls import include, path
 from django.utils import timezone
 from django_otp.oath import TOTP
-from rest_framework_simplejwt.tokens import RefreshToken
 from social_django.models import UserSocialAuth
 
-from login import security, views, social_views
+from login import security, views
 from login.account_email import process_account_email
 from login.admin_site import SecurityAdminSite
 from login.api_auth import SecureTokenView, SecureRefreshView, SecureJWTAuthentication
 from login.forms.user_forms import ProfileForm, UserForm
-from login.models import User, Profile, TwoFactorDevice, RecoveryCode, AccountEmailDelivery, SecurityAuditEvent
+from login.models import User, TwoFactorDevice, RecoveryCode, AccountEmailDelivery, SecurityAuditEvent
 from login.pipeline import provision_user
 
 urlpatterns = [
@@ -445,7 +441,6 @@ def test_websocket_rejects_missing_mfa_and_revoked_session():
 
 
 def test_oauth_password_grant_is_blocked_for_2fa_accounts():
-    from django.apps import apps
 
     # The validator imports provider models; enable the app registry only for this policy check.
     from django.test import override_settings
