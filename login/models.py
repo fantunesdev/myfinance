@@ -66,6 +66,10 @@ class Profile(models.Model):
     """
 
     user = models.OneToOneField(User, on_delete=models.CASCADE)
+    investments_pin_hash = models.CharField(max_length=128, blank=True, default='')
+    investments_pin_version = models.PositiveIntegerField(default=0)
+    investments_pin_failures = models.PositiveSmallIntegerField(default=0)
+    investments_pin_locked_until = models.DateTimeField(null=True, blank=True)
     disabled_subcategories = models.ManyToManyField(
         'statement.Subcategory', blank=True, related_name='disabled_by_profiles',
     )

@@ -223,6 +223,7 @@ def get_profile(request):
         )
 
     profile = ProfileService(request.user)
+    pin_profile = Profile.objects.filter(user=request.user).only('investments_pin_hash').first()
     fixed_expenses = FixedExpensesService.get_all(request.user)
     # dispositivos do usuário
     devices = DeviceService.get_all(request.user)
@@ -230,6 +231,7 @@ def get_profile(request):
         'transaction_classifier': transaction_classifier,
         'transaction_classifier_enabled': transaction_classifier_enabled,
         'profile': profile,
+        'investments_pin_enabled': bool(pin_profile and pin_profile.investments_pin_hash),
         'fixed_expenses': fixed_expenses,
         'devices': devices,
         'recent_notifications': [],

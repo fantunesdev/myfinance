@@ -95,8 +95,16 @@ export function createInvestmentStore({ userId, apiUrl, storage, fetcher = (...a
             if (cached?.etag) headers['If-None-Match'] = cached.etag;
             const response = await fetcher(apiUrl, { headers, credentials: 'same-origin', cache: 'no-cache' });
             if (response.status === 401 || response.status === 403) {
+                const auth = response.status === 403 && response.json
+                    ? await response.json().catch(() => null)
+                    : null;
+                if (auth?.pin_required && auth.unlock_url && typeof window !== 'undefined') {
+                    window.location.assign(auth.unlock_url);
+                }
                 clear();
-                const error = new Error('Sua sessão expirou. Entre novamente para consultar os investimentos.');
+                const error = new Error(auth?.pin_required
+                    ? 'Informe o PIN para acessar Investimentos.'
+                    : 'Sua sessão expirou. Entre novamente para consultar os investimentos.');
                 error.auth = true;
                 throw error;
             }

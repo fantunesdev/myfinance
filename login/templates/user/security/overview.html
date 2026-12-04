@@ -49,6 +49,14 @@
     </div>
 </div>
 <div class="box box-primary">
+    <div class="box-header"><h3 class="box-title">PIN para Investimentos</h3></div>
+    <div class="box-body">
+        <p>{% if investments_pin_enabled %}Ativado. Será solicitado ao entrar na área de Investimentos em cada nova sessão.{% else %}Desativado. A área de Investimentos usa a autenticação normal da conta.{% endif %}</p>
+        <p>O PIN é uma proteção adicional da sessão e não substitui a senha da conta.</p>
+        <a class="btn btn-primary" href="{% url 'investment_pin_settings' %}">{% if investments_pin_enabled %}Alterar ou desativar PIN{% else %}Configurar PIN{% endif %}</a>
+    </div>
+</div>
+<div class="box box-primary">
     <div class="box-header"><h3 class="box-title">Navegadores confiáveis</h3></div>
     <div class="box-body">
         <p>Após confirmar o 2FA no login, você pode confiar no navegador por 30 dias. Use essa opção somente em dispositivos pessoais. A senha ou o Google continuam obrigatórios.</p>

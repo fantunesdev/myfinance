@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}PIN para Investimentos{% endblock %}
+{% block content %}
+<div class="box box-primary box-500 center-div">
+    <div class="header"><h3 class="box-title">PIN para Investimentos</h3></div>
+    <div class="box-body">
+        <p>{% if pin_enabled %}Informe um novo PIN para substituir o atual.{% else %}Cadastre um PIN numérico de 4 dígitos para pedir uma confirmação ao entrar em Investimentos.{% endif %}</p>
+        <p>Após 5 tentativas incorretas, o acesso por PIN fica bloqueado por 15 minutos.</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button class="btn btn-primary" name="action" value="enable" type="submit">{% if pin_enabled %}Salvar novo PIN{% else %}Ativar PIN{% endif %}</button>
+        </form>
+        {% if pin_enabled %}
+        <form method="post">
+            {% csrf_token %}
+            <button class="btn" name="action" value="disable" type="submit">Desativar PIN</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="box-footer"><a href="{% url 'account_security' %}">Voltar à segurança da conta</a></div>
+</div>
+{% endblock %}

@@ -52,6 +52,11 @@
 </span>
 <span class="profile-badge {% if user.two_factor_enabled %}is-success{% else %}is-warning{% endif %}">{% if user.two_factor_enabled %}Ativada{% else %}Desativada{% endif %}</span>
 </div>
+<div class="profile-status-row">
+<span>PIN de acesso a Investimentos<small>Solicitado ao entrar na área em cada sessão</small>
+</span>
+<span class="profile-badge {% if investments_pin_enabled %}is-success{% else %}is-warning{% endif %}">{% if investments_pin_enabled %}Ativado{% else %}Desativado{% endif %}</span>
+</div>
 <a data-profile-modal class="btn btn-primary" href="{% url 'account_security' %}">Gerenciar e-mail e autenticador</a>
 </div>
 </article>

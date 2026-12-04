@@ -6,6 +6,7 @@ import segno
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect, render
@@ -18,7 +19,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from login import security
-from login.models import RecoveryCode, TrustedBrowser, TwoFactorDevice, User
+from login.models import Profile, RecoveryCode, SecurityAuditEvent, TrustedBrowser, TwoFactorDevice, User
 
 
 class CodeForm(forms.Form):
@@ -39,6 +40,48 @@ class ReauthenticationForm(CodeForm):
 
 class LoginChallengeForm(CodeForm):
     trust_browser = forms.BooleanField(label='Confiar neste navegador por 30 dias', required=False)
+
+
+class InvestmentPinSetupForm(forms.Form):
+    pin = forms.RegexField(
+        r'^[0-9]{4}$',
+        label='Novo PIN de 4 dígitos',
+        error_messages={'invalid': 'Informe exatamente 4 dígitos de 0 a 9.'},
+        strip=False,
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-control', 'inputmode': 'numeric', 'pattern': '[0-9]{4}',
+            'maxlength': '4', 'autocomplete': 'new-password',
+        }),
+    )
+    confirmation = forms.RegexField(
+        r'^[0-9]{4}$',
+        label='Confirme o PIN',
+        error_messages={'invalid': 'Informe exatamente 4 dígitos de 0 a 9.'},
+        strip=False,
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-control', 'inputmode': 'numeric', 'pattern': '[0-9]{4}',
+            'maxlength': '4', 'autocomplete': 'new-password',
+        }),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('pin') and cleaned.get('confirmation') and cleaned['pin'] != cleaned['confirmation']:
+            self.add_error('confirmation', 'Os PINs não são iguais.')
+        return cleaned
+
+
+class InvestmentPinForm(forms.Form):
+    pin = forms.RegexField(
+        r'^[0-9]{4}$',
+        label='PIN de investimentos',
+        error_messages={'invalid': 'Informe os 4 dígitos numéricos.'},
+        strip=False,
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-control', 'inputmode': 'numeric', 'pattern': '[0-9]{4}',
+            'maxlength': '4', 'autocomplete': 'off', 'autofocus': True,
+        }),
+    )
 
 
 def require_recent(view):
@@ -160,10 +203,12 @@ def reauthenticate(request):
 @never_cache
 @login_required
 def overview(request):
+    profile, _ = Profile.objects.get_or_create(user=request.user)
     return render(
         request,
         'user/security/overview.html',
         {
+            'investments_pin_enabled': bool(profile.investments_pin_hash),
             'recovery_codes_remaining': RecoveryCode.objects.filter(user=request.user).count(),
             'linked_accounts': request.user.social_auth.filter(provider='google-oauth2'),
             'trusted_browsers': TrustedBrowser.objects.filter(
@@ -280,3 +325,110 @@ def manage_factor(request):
             security.security_changed(current, request, event='recovery_codes_regenerated')
             return render(request, 'user/security/codes.html', {'codes': codes})
     return redirect('account_security')
+
+
+@never_cache
+@require_recent
+@sensitive_post_parameters('pin', 'confirmation')
+def investment_pin_settings(request):
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+    form = InvestmentPinSetupForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'disable':
+            with transaction.atomic():
+                current = User.objects.select_for_update().get(pk=request.user.pk)
+                profile = Profile.objects.select_for_update().get(user=current)
+                if profile.investments_pin_hash:
+                    profile.investments_pin_hash = ''
+                    profile.investments_pin_version += 1
+                    profile.investments_pin_failures = 0
+                    profile.investments_pin_locked_until = None
+                    profile.save(update_fields=[
+                        'investments_pin_hash', 'investments_pin_version',
+                        'investments_pin_failures', 'investments_pin_locked_until',
+                    ])
+                    SecurityAuditEvent.objects.create(
+                        user=current, kind='investments_pin_disabled', reason='PIN de acesso a investimentos desativado.'
+                    )
+                    request.session.pop('investments_pin_user', None)
+                    request.session.pop('investments_pin_version', None)
+                    messages.success(request, 'PIN de acesso a investimentos desativado.')
+                else:
+                    messages.info(request, 'O PIN de investimentos já está desativado.')
+            return redirect('account_security')
+        if action != 'enable':
+            return HttpResponseBadRequest('Ação inválida.')
+        if form.is_valid():
+            with transaction.atomic():
+                current = User.objects.select_for_update().get(pk=request.user.pk)
+                profile = Profile.objects.select_for_update().get(user=current)
+                profile.investments_pin_hash = make_password(form.cleaned_data['pin'])
+                profile.investments_pin_version += 1
+                profile.investments_pin_failures = 0
+                profile.investments_pin_locked_until = None
+                profile.save(update_fields=[
+                    'investments_pin_hash', 'investments_pin_version',
+                    'investments_pin_failures', 'investments_pin_locked_until',
+                ])
+                SecurityAuditEvent.objects.create(
+                    user=current, kind='investments_pin_enabled', reason='PIN de acesso a investimentos ativado ou alterado.'
+                )
+                request.session.pop('investments_pin_user', None)
+                request.session.pop('investments_pin_version', None)
+            messages.success(request, 'PIN de investimentos ativado. Ele será pedido ao entrar em Investimentos.')
+            return redirect('account_security')
+    return render(request, 'user/security/investment_pin.html', {
+        'form': form,
+        'pin_enabled': bool(profile.investments_pin_hash),
+    })
+
+
+def _investment_pin_destination(request, value):
+    destination = safe_destination(request, value)
+    return destination if destination.startswith('/investimentos/') else reverse('investments_dashboard')
+
+
+@never_cache
+@login_required
+@sensitive_post_parameters('pin')
+def investment_pin_unlock(request):
+    destination = _investment_pin_destination(request, request.GET.get('next', ''))
+    profile = Profile.objects.filter(user=request.user).first()
+    if not profile or not profile.investments_pin_hash:
+        return redirect(destination)
+    form = InvestmentPinForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        now = timezone.now()
+        with transaction.atomic():
+            current_profile = Profile.objects.select_for_update().get(user=request.user)
+            if current_profile.investments_pin_locked_until and current_profile.investments_pin_locked_until > now:
+                locked = True
+                accepted = False
+            else:
+                if current_profile.investments_pin_locked_until:
+                    current_profile.investments_pin_locked_until = None
+                    current_profile.investments_pin_failures = 0
+                accepted = check_password(form.cleaned_data['pin'], current_profile.investments_pin_hash)
+                locked = False
+                if accepted:
+                    current_profile.investments_pin_failures = 0
+                    current_profile.investments_pin_locked_until = None
+                else:
+                    current_profile.investments_pin_failures += 1
+                    if current_profile.investments_pin_failures >= 5:
+                        current_profile.investments_pin_locked_until = now + timezone.timedelta(minutes=15)
+                        locked = True
+                current_profile.save(update_fields=['investments_pin_failures', 'investments_pin_locked_until'])
+                pin_version = current_profile.investments_pin_version
+        if accepted:
+            request.session['investments_pin_user'] = request.user.pk
+            request.session['investments_pin_version'] = pin_version
+            return redirect(destination)
+        form.add_error(None, 'Acesso temporariamente bloqueado por 15 minutos.' if locked else 'PIN incorreto.')
+    response = render(request, 'user/security/investment_pin_unlock.html', {
+        'form': form,
+        'next': destination,
+    })
+    response['Referrer-Policy'] = 'strict-origin'
+    return response
