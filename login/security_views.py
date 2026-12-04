@@ -444,4 +444,4 @@ def investment_pin_lock(request):
     request.session.pop('investments_pin_user', None)
     request.session.pop('investments_pin_version', None)
     messages.info(request, 'O acesso a Investimentos foi encerrado nesta sessão. O PIN será solicitado na próxima entrada.')
-    return redirect('get_profile')
+    return redirect('/')

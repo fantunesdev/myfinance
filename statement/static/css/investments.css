@@ -184,6 +184,10 @@
     margin: 0;
 }
 
+.box-header-actions .investment-pin-lock-form {
+    margin: 0;
+}
+
 .investment-settings {
     display: inline-block;
     position: relative;
