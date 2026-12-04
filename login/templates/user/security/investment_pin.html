@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}PIN para Investimentos{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'login/investment-pin.css' %}?v=1">{% endblock %}
 {% block content %}
 <div class="box box-primary box-500 center-div">
     <div class="header"><h3 class="box-title">PIN para Investimentos</h3></div>
@@ -8,7 +10,17 @@
         <p>Após 5 tentativas incorretas, o acesso por PIN fica bloqueado por 15 minutos.</p>
         <form method="post">
             {% csrf_token %}
-            {{ form.as_p }}
+            {{ form.non_field_errors }}
+            <div class="pin-field">
+                {{ form.pin.label_tag }}
+                {{ form.pin }}
+                {{ form.pin.errors }}
+            </div>
+            <div class="pin-field">
+                {{ form.confirmation.label_tag }}
+                {{ form.confirmation }}
+                {{ form.confirmation.errors }}
+            </div>
             <button class="btn btn-primary" name="action" value="enable" type="submit">{% if pin_enabled %}Salvar novo PIN{% else %}Ativar PIN{% endif %}</button>
         </form>
         {% if pin_enabled %}
@@ -21,3 +33,4 @@
     <div class="box-footer"><a href="{% url 'account_security' %}">Voltar à segurança da conta</a></div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'login/investment-pin.js' %}?v=1" defer></script>{% endblock %}

@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Entrar em Investimentos{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'login/investment-pin.css' %}?v=1">{% endblock %}
 {% block content %}
 <div class="box box-primary box-500 center-div">
     <div class="header"><h3 class="box-title">Entrar em Investimentos</h3></div>
@@ -8,10 +10,16 @@
         <form method="post">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ next }}">
-            {{ form.as_p }}
+            {{ form.non_field_errors }}
+            <div class="pin-field">
+                {{ form.pin.label_tag }}
+                {{ form.pin }}
+                {{ form.pin.errors }}
+            </div>
             <button class="btn btn-primary" type="submit">Continuar</button>
         </form>
     </div>
     <div class="box-footer"><a href="{% url 'get_profile' %}">Voltar ao perfil</a></div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'login/investment-pin.js' %}?v=1" defer></script>{% endblock %}

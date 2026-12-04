@@ -18,6 +18,7 @@
         {% comment %} ESTILIZAÇÃO LOCAL {% endcomment %}
         <link rel="stylesheet" href="{% static 'css/login.css' %}?v=social-login-3">
         <link rel="stylesheet" href="{% static 'css/toasts.css' %}?v=1">
+        {% block styles %}{% endblock %}
         <script src="{% static 'js/toasts.js' %}?v=1" defer></script>
         <link rel="icon" href="{% static 'img/favicon.png' %}">
 
@@ -32,5 +33,6 @@
     {% include "_frames/_toasts.html" %}
     {% block content %}
     {% endblock %}
+    {% block scripts %}{% endblock %}
     </body>
 </html>

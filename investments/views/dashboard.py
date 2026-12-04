@@ -7,6 +7,7 @@ from django.utils.decorators import method_decorator
 
 from investments.services.transaction import InvestmentTransactionService
 from bank_sync.models import InvestmentEvent
+from login.models import Profile
 from statement.views.base_view import BaseView
 
 
@@ -15,7 +16,9 @@ class InvestmentsDashboardView(BaseView):
 
     @method_decorator(login_required)
     def dashboard(self, request):
+        profile = Profile.objects.filter(user=request.user).only('investments_pin_hash').first()
         context = {
+            'investments_pin_enabled': bool(profile and profile.investments_pin_hash),
             'pending_investment_event_count': InvestmentEvent.objects.filter(
                 connection__user=request.user,
                 state__in=('new', 'historical', 'conflict'),

@@ -39,6 +39,12 @@
                     Conciliar movimentações
                 {% endif %}
             </a>
+            {% if investments_pin_enabled %}
+                <form method="post" action="{% url 'investment_pin_lock' %}" class="investment-pin-lock-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-default">Encerrar acesso a Investimentos</button>
+                </form>
+            {% endif %}
             <button type="button" id="investment-refresh" class="btn btn-info">Atualizar pela Pluggy</button>
             <noscript>Ative o JavaScript para consultar os gráficos e as posições.</noscript>
             <div class="investment-actions">

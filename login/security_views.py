@@ -51,6 +51,7 @@ class InvestmentPinSetupForm(forms.Form):
         widget=forms.PasswordInput(attrs={
             'class': 'form-control', 'inputmode': 'numeric', 'pattern': '[0-9]{4}',
             'maxlength': '4', 'autocomplete': 'new-password',
+            'data-pin-code': 'true',
         }),
     )
     confirmation = forms.RegexField(
@@ -61,6 +62,7 @@ class InvestmentPinSetupForm(forms.Form):
         widget=forms.PasswordInput(attrs={
             'class': 'form-control', 'inputmode': 'numeric', 'pattern': '[0-9]{4}',
             'maxlength': '4', 'autocomplete': 'new-password',
+            'data-pin-code': 'true',
         }),
     )
 
@@ -80,6 +82,7 @@ class InvestmentPinForm(forms.Form):
         widget=forms.PasswordInput(attrs={
             'class': 'form-control', 'inputmode': 'numeric', 'pattern': '[0-9]{4}',
             'maxlength': '4', 'autocomplete': 'off', 'autofocus': True,
+            'data-pin-code': 'true',
         }),
     )
 
@@ -432,3 +435,13 @@ def investment_pin_unlock(request):
     })
     response['Referrer-Policy'] = 'strict-origin'
     return response
+
+
+@never_cache
+@login_required
+@require_POST
+def investment_pin_lock(request):
+    request.session.pop('investments_pin_user', None)
+    request.session.pop('investments_pin_version', None)
+    messages.info(request, 'O acesso a Investimentos foi encerrado nesta sessão. O PIN será solicitado na próxima entrada.')
+    return redirect('get_profile')

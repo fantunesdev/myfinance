@@ -1,0 +1,21 @@
+.pin-field { margin: 18px 0; }
+.pin-field > label { display: block; margin-bottom: 10px; font-weight: 600; }
+.pin-code-source { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.pin-digit-group { display: flex; gap: 10px; }
+.pin-digit {
+    width: 54px;
+    height: 60px;
+    padding: 0;
+    border: 1px solid #777;
+    border-radius: 8px;
+    background: #fff;
+    color: #171717;
+    font-size: 1.6rem;
+    text-align: center;
+}
+.pin-digit:focus-visible { outline: 3px solid #3978c5; outline-offset: 2px; border-color: #245a99; }
+.pin-field .errorlist { color: #a12622; padding-left: 20px; }
+@media (max-width: 420px) {
+    .pin-digit-group { gap: 7px; }
+    .pin-digit { width: min(17vw, 54px); height: 56px; }
+}
