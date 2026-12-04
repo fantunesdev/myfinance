@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils.decorators import method_decorator
 
 from investments.services.transaction import InvestmentTransactionService
+from bank_sync.models import InvestmentEvent
 from statement.views.base_view import BaseView
 
 
@@ -15,6 +16,10 @@ class InvestmentsDashboardView(BaseView):
     @method_decorator(login_required)
     def dashboard(self, request):
         context = {
+            'pending_investment_event_count': InvestmentEvent.objects.filter(
+                connection__user=request.user,
+                state__in=('new', 'historical', 'conflict'),
+            ).count(),
             'dashboard_config': {
                 'userId': request.user.pk,
                 'apiUrl': reverse('investments-dashboard'),

@@ -32,7 +32,13 @@
         <div class="box-body investments-dashboard">
             {{ dashboard_config|json_script:"investment-dashboard-config" }}
             <div id="investment-load-status" role="status" aria-live="polite">Carregando investimentos…</div>
-            <a href="{% url 'investment_events' %}" class="btn btn-info">Conciliar movimentações</a>
+            <a href="{% url 'investment_events' %}" class="btn {% if pending_investment_event_count %}btn-warning{% else %}btn-info{% endif %}">
+                {% if pending_investment_event_count %}
+                    Revisar {{ pending_investment_event_count }} movimentação(ões) pendente(s)
+                {% else %}
+                    Conciliar movimentações
+                {% endif %}
+            </a>
             <button type="button" id="investment-refresh" class="btn btn-info">Atualizar pela Pluggy</button>
             <noscript>Ative o JavaScript para consultar os gráficos e as posições.</noscript>
             <div class="investment-actions">
