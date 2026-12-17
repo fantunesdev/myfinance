@@ -178,6 +178,10 @@ function formatFundingAmount(value) {
     const [whole, cents] = value.split('.');
     return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${cents}`;
 }
+function fundingCents(value) {
+    const normalized = readFundingAmount(String(value ?? ''));
+    return normalized ? BigInt(normalized.replace('.', '')) : null;
+}
 function validateFundingAmount(input) {
     const value = readFundingAmount(input.value);
     let error = '';
@@ -484,6 +488,29 @@ function reviewForm(event, body, data, details) {
     fundingHeading.append(helpIcon('De onde saiu o dinheiro?', reconciliationHelp.funding));
     fundingSection.append(fundingHeading, el('p', 'Distribua o valor do débito entre as entradas de caixa utilizadas.', 'reconciliation-help'));
     const allocationRows = el('div');
+    const fundingSummary = el('p', undefined, 'reconciliation-funding-summary');
+    fundingSummary.setAttribute('aria-live', 'polite');
+    const purchaseCents = fundingCents(event.facts.netAmount ?? event.facts.amount);
+    function updateFundingSummary() {
+        const allocated = [...allocationRows.children].reduce((sum, row) => {
+            const credit = row.querySelector('[data-credit]');
+            const value = row.querySelector('[data-amount]');
+            const cents = credit.value ? fundingCents(value.value) : null;
+            return sum + (cents || 0n);
+        }, 0n);
+        const difference = purchaseCents === null ? null : purchaseCents - allocated;
+        fundingSummary.dataset.state = difference === null ? 'unknown'
+            : difference === 0n ? 'balanced' : difference > 0n ? 'incomplete' : 'exceeded';
+        if (difference === null) {
+            fundingSummary.textContent = `Total das origens: ${money.format(Number(allocated) / 100)}. Valor do débito indisponível para comparação.`;
+        } else if (difference === 0n) {
+            fundingSummary.textContent = `Total das origens: ${money.format(Number(allocated) / 100)} · Débito: ${money.format(Number(purchaseCents) / 100)}. Valores fecham.`;
+        } else if (difference > 0n) {
+            fundingSummary.textContent = `Total das origens: ${money.format(Number(allocated) / 100)} · Débito: ${money.format(Number(purchaseCents) / 100)} · Faltam ${money.format(Number(difference) / 100)}.`;
+        } else {
+            fundingSummary.textContent = `Total das origens: ${money.format(Number(allocated) / 100)} · Débito: ${money.format(Number(purchaseCents) / 100)} · Excede em ${money.format(Number(-difference) / 100)}.`;
+        }
+    }
     const available = data.credits.filter(c => c.date <= (event.facts.tradeDate || event.facts.date).slice(0, 10));
     let allocationNumber = 0;
     function addAllocation() {
@@ -497,17 +524,20 @@ function reviewForm(event, body, data, details) {
             value.dataset.maximum = balance;
             value.value = formatFundingAmount(balance);
             validateFundingAmount(value);
+            updateFundingSummary();
         });
+        value.addEventListener('input', updateFundingSummary);
         const remove = el('button', 'Remover', 'reconciliation-link'); remove.type = 'button';
-        remove.addEventListener('click', () => row.remove());
+        remove.addEventListener('click', () => { row.remove(); updateFundingSummary(); });
         row.append(field(`${key}-credit-${index}`, 'Entrada de origem', credit), field(`${key}-amount-${index}`, 'Valor utilizado (R$)', value), remove);
         allocationRows.append(row);
+        updateFundingSummary();
     }
     const addOrigin = el('button', 'Adicionar origem', 'reconciliation-link'); addOrigin.type = 'button';
     addOrigin.addEventListener('click', addAllocation);
     if (available.length) addAllocation();
     else fundingSection.append(el('p', 'Não há entradas de caixa com saldo disponível até a data da compra. A entrada pode estar sem registro, já utilizada ou ter data posterior. Confira o aporte, resgate ou provento que forneceu o dinheiro antes de registrar a compra.', 'reconciliation-help'));
-    fundingSection.append(allocationRows, addOrigin); form.append(fundingSection);
+    fundingSection.append(allocationRows, fundingSummary, addOrigin); form.append(fundingSection);
     const feeSection = section();
     const sharedCost = numeric(); sharedCost.min = '0'; sharedCost.value = '0';
     feeSection.append(field(`${key}-fee`, 'Custo adicional comprovado da nota conjunta (R$)', sharedCost)); form.append(feeSection);
