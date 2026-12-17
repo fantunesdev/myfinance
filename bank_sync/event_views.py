@@ -123,7 +123,8 @@ def event_list(request):
                     investment_id__in=ids,
                     type__in=movement_types,
                     date__range=(when - timedelta(days=7), when + timedelta(days=7)),
-                )
+                ).filter(reconciled_operations__isnull=True)
+                .distinct()
                 .order_by('date', 'id')
                 .values('id', 'date', 'type', 'amount', 'notes', 'investment__description')
             )
@@ -131,6 +132,7 @@ def event_list(request):
                 candidates += [
                     {**m, 'legacy': True} for m in legacy_link_candidates(request.user, event, owned_sources[0].investment)
                     .exclude(pk__in=[m['id'] for m in candidates])
+                    .filter(reconciled_operations__isnull=True)
                     .values('id', 'date', 'type', 'amount', 'notes', 'investment__description')
                 ]
         if event.state in ('new', 'historical') and source_kind != 'transfer':

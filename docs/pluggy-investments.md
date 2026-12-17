@@ -52,8 +52,11 @@ liquidações usadas precisam estar efetivadas, em BRL, próximas da data do eve
 com direção e valor líquido correspondentes. Uma liquidação não pode financiar
 duas operações independentes.
 
-- **Vincular ao histórico** associa o evento aos lançamentos existentes e não
-  muda valores. A seleção exige conferência documental pelo operador.
+- **Vincular ao histórico** associa o evento aos lançamentos existentes. Um
+  lançamento não pode ser reutilizado em outro evento. Ao vincular um provento
+  já registrado a um comprovante de crédito, o sistema também registra a entrada
+  líquida no caixa, sem duplicar o rendimento. Sem comprovante bancário, o vínculo
+  não altera valores. A seleção exige conferência documental pelo operador.
 - **Aplicar operação** registra compra, venda, provento, tributo ou amortização.
   Compras e tributos exigem distribuição explícita entre créditos de caixa.
   Vendas exigem quantidade e principal/custo comprovados; sem isso ficam pendentes.

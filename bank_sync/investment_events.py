@@ -284,6 +284,8 @@ def reconcile(
         legacy_ids = set(legacy_link_candidates(user, event, inv).values_list('pk', flat=True))
         if not rows or len(rows) != len(ids) or not any(x.investment_id == inv.pk or x.pk in legacy_ids for x in rows):
             raise ValidationError('Selecione lançamentos próprios da operação e do título.')
+        if any(m.reconciled_operations.exclude(event=event).exists() for m in rows):
+            raise ValidationError('Um lançamento não pode ser vinculado a mais de um evento independente.')
         if not evidence.strip():
             raise ValidationError('Descreva a correspondência documental.')
         cash = list(InvestmentCashEvidence.objects.select_for_update().filter(
@@ -297,10 +299,34 @@ def reconcile(
                            or abs((event_date(c.facts) - event_date(event.facts)).days) > 7 for c in cash)
                     or sum((abs(D(c.facts['amount'])) for c in cash), D(0)) != D(event.facts['netAmount'])):
                 raise ValidationError('A liquidação deve corresponder ao valor, sentido e data do evento.')
-        op = ReconciledInvestmentOperation.objects.create(event=event, kind=kind, state='linked', evidence=evidence)
+        # Linking a documented cash receipt to an existing income entry must also
+        # represent the proceeds in the investment wallet. Otherwise the receipt
+        # is consumed by this reconciliation but cannot fund a later purchase.
+        wallet_credit = None
+        if kind == 'income' and cash:
+            gross = Service.positive_amount(event.facts.get('amount'))
+            net = Service.positive_amount(event.facts.get('netAmount'))
+            income_rows = [m for m in rows if m.investment_id == inv.pk and m.type == 'rendimento']
+            cost_rows = [m for m in rows if m.investment_id == inv.pk and m.type == 'custo']
+            if (any(m.investment_id != inv.pk or m.type not in ('rendimento', 'custo') for m in rows)
+                    or len(income_rows) != 1 or income_rows[0].amount != gross
+                    or sum((m.amount for m in cost_rows), D(0)) != gross - net):
+                raise ValidationError('Vincule o rendimento e os custos que correspondem aos valores bruto e líquido do evento.')
+            wallet = Service.get_or_create_default_wallet(user)
+            before = Service.snapshot_balances(user, [wallet.pk])
+            wallet_credit = Movement(
+                user=user, investment=wallet, date=event_date(event.facts), type='aporte', amount=net,
+                notes=f'Crédito de provento do evento Pluggy {event.external_id}; comprovante bancário conferido. {evidence}',
+            )
+            wallet_credit.full_clean()
+            wallet_credit.save()
+            Service.validate_balances(user, [wallet.pk], before)
+            rows.append(wallet_credit)
+        state = 'applied' if wallet_credit else 'linked'
+        op = ReconciledInvestmentOperation.objects.create(event=event, kind=kind, state=state, evidence=evidence)
         op.movements.set(rows)
         op.cash_evidence.set(cash)
-        event.state = 'linked'
+        event.state = state
         event.save(update_fields=['state'])
         return op
     if action != 'apply':

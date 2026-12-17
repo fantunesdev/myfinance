@@ -471,6 +471,9 @@ function reviewForm(event, body, data, details) {
     const cashSection = section();
     const cash = multipleChoices(event.cash_candidates.map(c => [String(c.id), `${date(c.facts.date)} · ${c.facts.type === 'DEBIT' ? 'Débito' : 'Crédito'} ${amount(c.facts.amount, true)} · ${c.facts.description || 'Movimentação bancária'}`]));
     cashSection.append(field(`${key}-cash`, 'Liquidação na conta bancária', cash));
+    const linkIncomeCashHelp = el('p', 'Ao vincular este rendimento existente a um crédito bancário, o MyFinance também registra a entrada líquida no caixa. O rendimento não é duplicado.', 'reconciliation-help');
+    linkIncomeCashHelp.hidden = true;
+    cashSection.append(linkIncomeCashHelp);
     if (!event.cash_candidates.length) cashSection.append(el('p', 'Não há comprovante bancário elegível. Ele pode não ter sido recebido, estar fora do período, pendente, em outra moeda ou já utilizado. Consulte a Pluggy e confira o extrato.', 'reconciliation-help'));
     form.append(cashSection);
     const principalSection = section();
@@ -531,6 +534,9 @@ function reviewForm(event, body, data, details) {
         show(existingSection, action.value === 'link');
         show(classificationSection, applying && (event.source_kind || event.kind) === 'ambiguous');
         show(cashSection, (applying && !transfer) || (action.value === 'link' && event.cash_candidates.length > 0));
+        const linkingIncomeCash = action.value === 'link' && event.kind === 'income'
+            && checkedIds(existing).length > 0 && checkedIds(cash).length > 0;
+        show(linkIncomeCashHelp, linkingIncomeCash);
         show(principalSection, applying && ['sell', 'transfer'].includes(kind));
         show(fundingSection, applying && ['buy', 'tax'].includes(kind));
         show(feeSection, applying && kind === 'buy' && grouped);
@@ -543,13 +549,16 @@ function reviewForm(event, body, data, details) {
             purchaseTotal.textContent = `Compras selecionadas: ${amount([...selected.values()].reduce((sum, item) => sum + Number(item.facts.netAmount ?? item.facts.amount), 0))}. Confira a soma com o débito e os custos comprovados.`;
         }
         submit.disabled = submitting || !action.value || (applying && (transfer || (event.kind === 'buy' && groupInput?.checked)) && !grouped) || (event.mapped === false && !['ignore', 'keep'].includes(action.value));
-        submit.textContent = { link: 'Vincular lançamento', apply: grouped ? `Confirmar ${selected.size} eventos selecionados` : 'Registrar operação', ignore: 'Ignorar evento', keep: 'Manter registros atuais' }[action.value] || 'Selecione como deseja resolver';
+        submit.textContent = action.value === 'link' && linkingIncomeCash
+            ? 'Vincular rendimento e registrar crédito no caixa'
+            : { link: 'Vincular lançamento', apply: grouped ? `Confirmar ${selected.size} eventos selecionados` : 'Registrar operação', ignore: 'Ignorar evento', keep: 'Manter registros atuais' }[action.value] || 'Selecione como deseja resolver';
     };
     contexts.set(event.id, { refresh, action });
     action.addEventListener('change', () => {
         if (action.value !== 'apply' && selected.has(event.id)) clearSelection();
         refresh();
     }); classification.addEventListener('change', refresh);
+    cash.addEventListener('change', refresh); existing.addEventListener('change', refresh);
     if (event.state === 'new' && ['buy', 'transfer'].includes(event.kind) && event.mapped !== false) {
         const group = el('label', undefined, 'reconciliation-group');
         const input = el('input'); input.type = 'checkbox'; input.className = 'group-event'; input.dataset.id = event.id;
