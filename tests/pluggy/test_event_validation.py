@@ -121,11 +121,43 @@ def purchases(position):
         connection=b.connection, external_id=str(uuid4()), last_seen_job=b.job, facts={**b.event.facts}
     )
     b.second.investments.add(b.source)
-    b.cash.facts.update(type='DEBIT', amount=-100)
+    b.cash.facts.update(type='DEBIT', amount=-100, description='Aplicação - LCI teste')
     b.cash.save()
     b.selections = [{'id': b.event.pk, 'revision': 1}, {'id': b.second.pk, 'revision': 1}]
     b.allocations = [{'credit_id': b.counterpart.pk, 'amount': '100'}]
     return b
+
+
+def test_unmapped_purchase_can_be_associated_explicitly_and_applied_atomically(position):
+    b = position
+    b.source.investment = None
+    b.source.save(update_fields=['investment'])
+    b.event.facts.update(type='BUY', amount=50, netAmount=50, quantity=5, value=10)
+    b.event.save()
+    b.cash.facts.update(type='DEBIT', amount=-50, description='Aplicação - LCI teste')
+    b.cash.save()
+    b.counterpart.amount = 50
+    b.counterpart.save(update_fields=['amount'])
+
+    op = reconcile(
+        b.user, b.event.pk, 1, 'apply', cash_ids=[b.cash.pk],
+        allocations=[{'credit_id': b.counterpart.pk, 'amount': '50'}],
+        investment_id=b.investment.pk, evidence='Compra conferida no extrato',
+    )
+
+    b.source.refresh_from_db()
+    assert b.source.investment_id == b.investment.pk
+    assert op.cash_evidence.get() == b.cash
+    assert op.movements.filter(investment=b.investment, type='aporte', amount=50).exists()
+
+
+def test_purchase_cannot_use_personal_credit_card_payment_as_settlement(purchases):
+    b = purchases
+    b.cash.facts['description'] = 'Pagamento efetuado - Pagamento Fatura - FERNANDO ANTUNES'
+    b.cash.save()
+
+    with pytest.raises(ValidationError, match='débitos identificados como aplicação ou compra'):
+        reconcile_purchase_group(b.user, b.selections, [b.cash.pk], b.allocations, '0', 'Compra conferida')
 
 
 @pytest.mark.parametrize(

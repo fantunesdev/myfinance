@@ -1,0 +1,77 @@
+{% extends 'index.html' %}
+{% load static %}
+{% load custom_filters %}
+
+{% block title %}Histórico de operações{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'css/investment-operation-history.css' %}?v=1">{% endblock %}
+
+{% block content %}
+<div class="box box-primary box-max-width-2000 investment-operation-history">
+    <div class="box-header">
+        <div class="box-header-inner">
+            <h3 class="box-title">Histórico de operações</h3>
+            <div class="box-header-actions">
+                <a class="btn btn-primary" href="{% url 'investments_dashboard' %}">Carteira</a>
+                <a class="btn btn-info" href="{% url 'investment_events' %}">Conciliação Pluggy</a>
+            </div>
+        </div>
+    </div>
+    <div class="box-body">
+        <p class="operation-history-intro">Operações financeiras registradas na carteira. Pagamentos pessoais e demais lançamentos do extrato não aparecem neste histórico.</p>
+        {% if rows %}
+            <div class="investment-operation-list">
+                {% for row in rows %}
+                    <article class="investment-operation-card">
+                        <details>
+                            <summary>
+                                <span class="operation-date">{{ row.operation.date|date:'d/m/Y' }}</span>
+                                <span class="operation-main">
+                                    <strong>{{ row.operation.description|default:row.operation.get_kind_display }}</strong>
+                                    <span class="operation-kind">{{ row.operation.get_kind_display }}</span>
+                                </span>
+                                <span class="operation-investments">{% for asset in row.assets %}{{ asset }}{% if not forloop.last %}, {% endif %}{% empty %}Sem investimento associado{% endfor %}</span>
+                                <strong class="operation-total">{{ row.total|to_reais }}</strong>
+                                <span class="operation-state" data-state="{{ row.operation.state }}">{{ row.operation.get_state_display }}</span>
+                            </summary>
+                            <div class="investment-operation-details">
+                                <section class="operation-section">
+                                    <h4>Origens do dinheiro</h4>
+                                    {% if row.sources %}
+                                        <ul class="operation-entry-list">{% for source in row.sources %}
+                                            <li><span>{{ source.credit.date|date:'d/m/Y' }} · {{ source.credit.investment }}</span><strong>{{ source.amount|to_reais }}</strong></li>
+                                        {% endfor %}</ul>
+                                    {% else %}<p class="operation-empty">Sem origem de caixa associada.</p>{% endif %}
+                                </section>
+                                <section class="operation-section operation-movements">
+                                    <h4>Movimentações registradas</h4>
+                                    <ul class="operation-entry-list">{% for movement in row.movements %}
+                                        <li>
+                                            <span class="movement-description">{{ movement.date|date:'d/m/Y' }} · {{ movement.get_type_display }}<small>{{ movement.investment }}{% if movement.quantity %} · {{ movement.quantity }} unidades{% endif %}{% if movement.unit_price %} · preço unitário {{ movement.unit_price|to_reais }}{% endif %}</small></span>
+                                            <strong>{{ movement.amount|to_reais }}</strong>
+                                        </li>
+                                    {% endfor %}</ul>
+                                </section>
+                                <section class="operation-section operation-summary">
+                                    <h4>Resumo</h4>
+                                    <dl><div><dt>Valor dos movimentos ligados</dt><dd>{{ row.total|to_reais }}</dd></div><div><dt>Estado</dt><dd>{{ row.operation.get_state_display }}</dd></div></dl>
+                                </section>
+                                <section class="operation-section operation-evidence">
+                                    <h4>Detalhes e comprovantes</h4>
+                                    {% if row.operation.notes %}<p>{{ row.operation.notes }}</p>{% endif %}
+                                    {% if row.evidence %}
+                                        <ul class="operation-entry-list">{% for evidence in row.evidence %}
+                                            <li><span>{{ evidence.date }}<small>{{ evidence.description }}</small></span><strong>{{ evidence.amount|to_reais }}</strong></li>
+                                        {% endfor %}</ul>
+                                    {% else %}<p class="operation-empty">Sem comprovantes externos associados.</p>{% endif %}
+                                </section>
+                            </div>
+                        </details>
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p>Nenhuma operação foi registrada ainda.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

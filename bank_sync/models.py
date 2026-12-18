@@ -158,12 +158,20 @@ class ReconciledInvestmentOperation(models.Model):
     evidence = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
     movements = models.ManyToManyField('investments.InvestmentTransaction', related_name='reconciled_operations')
+    financial_operation = models.ForeignKey(
+        'investments.InvestmentOperation', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='reconciliations',
+    )
 
 
 class CashAllocation(models.Model):
     credit = models.ForeignKey('investments.InvestmentTransaction', on_delete=models.PROTECT, related_name='cash_allocations_out')
     debit = models.ForeignKey('investments.InvestmentTransaction', on_delete=models.PROTECT, related_name='cash_allocations_in')
     amount = models.DecimalField(max_digits=14, decimal_places=2)
+    operation = models.ForeignKey(
+        'investments.InvestmentOperation', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='cash_allocations',
+    )
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['credit', 'debit'], name='unique_cash_allocation'), models.CheckConstraint(condition=models.Q(amount__gt=0), name='cash_allocation_positive')]
@@ -206,6 +214,10 @@ class InvestmentCashReview(models.Model):
     trade = models.ForeignKey('InvestmentBankTrade', null=True, blank=True, on_delete=models.PROTECT, related_name='reviews')
     evidence = models.TextField()
     movements = models.ManyToManyField('investments.InvestmentTransaction', related_name='bank_cash_reviews')
+    financial_operation = models.ForeignKey(
+        'investments.InvestmentOperation', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='cash_reviews',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -225,3 +237,7 @@ class InvestmentBankTrade(models.Model):
     state = models.CharField(max_length=16, default='applied')
     journal = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
+    financial_operation = models.ForeignKey(
+        'investments.InvestmentOperation', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='bank_trades',
+    )

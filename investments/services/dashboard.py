@@ -11,8 +11,17 @@ from investments.services.transaction import InvestmentTransactionService
 
 
 def dashboard_payload(user, revision):
+    from bank_sync.models import ExternalInvestment, InvestmentHistoryJob, InvestmentEvent
+    from investments.models import InvestmentTransaction
+
     dashboard = InvestmentService.get_dashboard(user)
     positions = dashboard['positions']
+    external_by_investment = {
+        item.investment_id: item
+        for item in ExternalInvestment.objects.filter(
+            connection__user=user, investment_id__in=[p['investment'].pk for p in positions]
+        ).select_related('connection').prefetch_related('snapshots')
+    }
     broker_values = dict(dashboard['by_broker'])
     payload = {
         'schema_version': 1,
@@ -41,8 +50,7 @@ def dashboard_payload(user, revision):
                 'url': reverse('detail_investment_product', args=[position['product'].pk]) if position.get('product') else reverse('detail_investment', args=[position['investment'].pk]),
                 'lot_count': len(position.get('lots', [position])),
                 'is_portfolio': position.get('product') is not None and position['product'].kind == 'portfolio',
-                'valuation': {'date': position['valuation'].date.isoformat(), 'source': position['valuation'].source,
-                    'basis': position['valuation'].basis, 'value': str(position['valuation'].value)} if position.get('valuation') else None,
+                'valuation': valuation_metadata(position, external_by_investment.get(position['investment'].pk)),
             }
             for position in positions
         ],
@@ -58,9 +66,6 @@ def dashboard_payload(user, revision):
         'interest_datasets': dashboard['interest_datasets'],
         'has_default_wallet': InvestmentTransactionService.get_default_wallet(user) is not None,
     }
-    from bank_sync.models import ExternalInvestment, InvestmentHistoryJob, InvestmentEvent
-    from investments.models import InvestmentTransaction
-
     # Keep unmapped source balances visible without treating them as new money:
     # they can overlap a local position or represent a pending reinvestment.
     unmapped = []
@@ -109,3 +114,41 @@ def dashboard_payload(user, revision):
         price = None if position.get('product') else InvestmentService.get_average_purchase_price(position['investment'])
         record['average_purchase_price'] = str(price) if price is not None else None
     return payload
+
+
+def valuation_metadata(position, external=None):
+    """Describe the effective valuation source without changing the ledger value."""
+    valuation = position.get('valuation')
+    if valuation:
+        return {
+            'date': valuation.date.isoformat(), 'source': valuation.source,
+            'basis': valuation.basis, 'value': str(position['value']), 'policy': 'institution',
+            'status': 'available',
+        }
+    investment = position['investment']
+    policy = investment.valuation_policy
+    if policy == 'pluggy':
+        snapshot = external.snapshots.order_by('-reference_at', '-id').first() if external else None
+        if snapshot:
+            return {
+                'date': snapshot.reference_at.isoformat(), 'source': 'Pluggy',
+                'value': str(snapshot.facts.get('balance', position['value'])), 'policy': policy,
+                'status': 'available',
+            }
+    movements = list(investment.transactions.all())
+    valuation_movement = next((
+        movement for movement in movements
+        if movement.type == 'atualizacao' and movement.affects_value
+    ), None)
+    if valuation_movement:
+        return {
+            'date': valuation_movement.date.isoformat(), 'source': 'Avaliação manual',
+            'value': str(valuation_movement.current_value), 'policy': 'institution',
+            'status': 'available',
+        }
+    if policy == 'institution':
+        return {'date': None, 'source': None, 'value': str(position['value']), 'policy': policy,
+                'status': 'valuation_missing'}
+    latest = max((movement.date for movement in movements), default=None)
+    return {'date': latest.isoformat() if latest else None, 'source': 'Cálculo interno',
+            'value': str(position['value']), 'policy': policy, 'status': 'calculated'}

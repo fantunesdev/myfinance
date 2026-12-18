@@ -15,6 +15,7 @@
                 <h3 class="box-title">Investimentos</h3>
                 <div class="box-header-actions">
                     <a href="{% url 'create_investment_transaction' %}" class="btn btn-primary">Movimentar</a>
+                    <a href="{% url 'investment_operation_history' %}" class="btn btn-info">Histórico de operações</a>
                     {% if investments_pin_enabled %}
                         <form method="post" action="{% url 'investment_pin_lock' %}" class="investment-pin-lock-form">
                             {% csrf_token %}

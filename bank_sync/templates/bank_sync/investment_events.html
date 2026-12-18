@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Conciliação de investimentos{% endblock %}
 {% block styles %}
-<link rel="stylesheet" href="{% static 'bank_sync/investment-events.css' %}">
+<link rel="stylesheet" href="{% static 'bank_sync/investment-events.css' %}?v=2">
 {% endblock %}
 {% block content %}
 <div class="box investment-reconciliation">
@@ -58,5 +58,5 @@
         </div>
     </div>
 </div>
-<script type="module" src="{% static 'bank_sync/investment-events.js' %}"></script>
+<script type="module" src="{% static 'bank_sync/investment-events.js' %}?v=6"></script>
 {% endblock %}

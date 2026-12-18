@@ -19,7 +19,7 @@ from bank_sync.models import (
 from bank_sync.views import api_errors, body
 from bank_sync.cash_reviews import bank_rows as cash_rows, candidates as cash_movements, review_cash
 from bank_sync.investment_events import reconcile, classify, event_date, operation_for, legacy_link_candidates
-from investments.models import InvestmentTransaction
+from investments.models import Investment, InvestmentTransaction
 
 
 @login_required
@@ -97,6 +97,17 @@ def event_list(request):
     def event_data(event):
         sources = [s for s in event.investments.all() if s.connection_id == event.connection_id]
         owned_sources = [s for s in sources if s.investment_id and s.investment.user_id == request.user.pk]
+        investment_options = []
+        if len(sources) == 1 and sources[0].investment_id is None:
+            investment_options = [
+                {
+                    'id': investment.pk,
+                    'label': f'{investment.description} · {investment.asset.get_asset_type_display()} · {investment.broker.description}',
+                }
+                for investment in Investment.objects.filter(
+                    user=request.user, status='active', asset__currency='BRL',
+                ).exclude(default_wallet_for__isnull=False).select_related('asset', 'broker').order_by('description')
+            ]
         when = event_date(event.facts)
         source_kind = classify(event.facts)[0]
         op = operation_for(event)
@@ -136,17 +147,20 @@ def event_list(request):
                     .values('id', 'date', 'type', 'amount', 'notes', 'investment__description')
                 ]
         if event.state in ('new', 'historical') and source_kind != 'transfer':
-            cash_candidates = list(
-                InvestmentCashEvidence.objects.filter(
-                    connection_id=event.connection_id,
-                    operations__isnull=True,
-                    facts__type='DEBIT' if source_kind in ('buy', 'tax') else 'CREDIT',
-                    facts__status='POSTED',
-                    facts__currencyCode='BRL',
-                    facts__date__gte=(when - timedelta(days=7)).isoformat(),
-                    facts__date__lt=(when + timedelta(days=8)).isoformat(),
-                ).values('id', 'facts')[:30]
+            from bank_sync.cash_reviews import investment_debit_rows
+
+            cash_queryset = InvestmentCashEvidence.objects.filter(
+                connection_id=event.connection_id,
+                operations__isnull=True,
+                facts__type='DEBIT' if source_kind in ('buy', 'tax') else 'CREDIT',
+                facts__status='POSTED',
+                facts__currencyCode='BRL',
+                facts__date__gte=(when - timedelta(days=7)).isoformat(),
+                facts__date__lt=(when + timedelta(days=8)).isoformat(),
             )
+            if source_kind in ('buy', 'tax'):
+                cash_queryset = cash_queryset.filter(pk__in=investment_debit_rows(request.user).values('pk'))
+            cash_candidates = list(cash_queryset.values('id', 'facts')[:30])
             if event.state == 'historical' and event.facts.get('netAmount') is not None:
                 cash_candidates = [c for c in cash_candidates
                                    if abs(Decimal(str(c['facts']['amount']))) == Decimal(str(event.facts['netAmount']))]
@@ -159,6 +173,7 @@ def event_list(request):
             'source_kind': source_kind,
             'facts': event.facts,
             'mapped': len(sources) == 1 and len(owned_sources) == 1,
+            'investment_options': investment_options,
             'candidates': [{**m, 'description': m['notes']} for m in candidates],
             'cash_candidates': cash_candidates,
             'titles': [
@@ -373,5 +388,6 @@ def review(request, pk):
         expected_kind=data.get('kind'),
         allocations=data.get('allocations', []),
         cash_ids=data.get('cash_ids', []),
+        investment_id=data.get('investment_id'),
     )
     return JsonResponse({'operation_id': op.pk if op else None})

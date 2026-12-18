@@ -356,6 +356,7 @@ def register_purchase(user, debit_id, revision, source_id, credit_id, symbol, qu
                'user_confirmation': {'symbol': symbol, 'quantity': str(quantity), 'evidence': evidence},
                'credit_facts': credit.facts, 'debit_facts': debit.facts,
                'source_closed': not bool(registered)}
+    final_reconciliation = None
     if not registered:
         journal['source_snapshot'] = {'id': plan['closing'].pk, 'facts': plan['closing'].facts,
                                       'reference_at': plan['closing'].reference_at}
@@ -421,6 +422,7 @@ def register_purchase(user, debit_id, revision, source_id, credit_id, symbol, qu
                 automatic=True, evidence='Resgate final registrado junto à compra, com liquidação e custo reconstituídos.')
             op.movements.set(source_rows)
             op.cash_evidence.add(credit)
+            final_reconciliation = op
             plan['final_event'].state = 'applied'
             plan['final_event'].save(update_fields=['state'])
     target.status = 'active'
@@ -440,11 +442,16 @@ def register_purchase(user, debit_id, revision, source_id, credit_id, symbol, qu
         debit_revision=debit.revision, source=source, investment=target, quantity=quantity, amount=net,
         evidence='Dados do extrato e histórico da instituição; criptomoeda e quantidade confirmadas pelo usuário. ' + str(evidence),
         journal=journal)
+    from investments.services.operation import InvestmentOperationService
+    financial_operation = InvestmentOperationService.for_bank_trade(trade, [*source_rows, *target_rows])
+    if final_reconciliation:
+        final_reconciliation.financial_operation = financial_operation
+        final_reconciliation.save(update_fields=['financial_operation'])
     for cash, movements in [(credit, source_rows), (debit, target_rows)]:
         if registered and cash.pk == credit.pk:
             continue
         review = InvestmentCashReview.objects.create(cash=cash, revision=cash.revision, action='apply', automatic=True,
-                                                    trade=trade, evidence=trade.evidence)
+                                                    trade=trade, financial_operation=financial_operation, evidence=trade.evidence)
         review.movements.set(movements)
     return trade
 
@@ -494,7 +501,8 @@ def keep_bank_trade(user, cash_id, revision, evidence):
             old = receipt_row.reviews.filter(trade=trade).order_by('-revision').first()
             if old:
                 review = InvestmentCashReview.objects.create(cash=receipt_row, revision=receipt_row.revision,
-                    action='apply', trade=trade, evidence='Registros mantidos após alteração da fonte: ' + evidence)
+                    action='apply', trade=trade, financial_operation=trade.financial_operation,
+                    evidence='Registros mantidos após alteração da fonte: ' + evidence)
                 review.movements.set(old.movements.all())
     trade.credit_revision, trade.debit_revision = trade.credit.revision, trade.debit.revision
     trade.state = 'applied'

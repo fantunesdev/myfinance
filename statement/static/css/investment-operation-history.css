@@ -1,0 +1,291 @@
+.investment-operation-history {
+    max-width: 1500px;
+    margin-inline: auto;
+}
+
+.investment-operation-history > .box-body {
+    padding: 20px;
+}
+
+.operation-history-intro {
+    color: #adb5bd;
+    margin: 0 0 18px;
+    line-height: 1.55;
+}
+
+.investment-operation-list {
+    display: grid;
+    gap: 12px;
+}
+
+.investment-operation-card {
+    overflow: hidden;
+    border: 1px solid #3d3d3d;
+    border-radius: 8px;
+    background: #171717;
+}
+
+.investment-operation-card details > summary {
+    display: grid;
+    grid-template-columns: 96px minmax(180px, 1fr) minmax(180px, 1.25fr) 130px 100px 16px;
+    align-items: center;
+    gap: 14px;
+    min-height: 70px;
+    padding: 14px 18px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.investment-operation-card details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.investment-operation-card details > summary::after {
+    content: '⌄';
+    color: #adb5bd;
+    font-size: 18px;
+    text-align: center;
+    transform: rotate(-90deg);
+    transition: transform .15s ease;
+}
+
+.investment-operation-card details[open] > summary::after {
+    transform: rotate(0);
+}
+
+.investment-operation-card details > summary:hover {
+    background: #202020;
+}
+
+.investment-operation-card details[open] > summary {
+    border-bottom: 1px solid #383838;
+}
+
+.operation-date {
+    color: #adb5bd;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.operation-main,
+.operation-investments {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.operation-main strong,
+.operation-investments {
+    overflow-wrap: anywhere;
+}
+
+.operation-kind {
+    color: #9ba3aa;
+    font-size: 12px;
+}
+
+.operation-investments {
+    color: #c5cbd0;
+}
+
+.operation-total {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.operation-state {
+    justify-self: start;
+    padding: 4px 9px;
+    border: 1px solid #4d8060;
+    border-radius: 999px;
+    background: #1e3d2c;
+    color: #c5e6d0;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.operation-state[data-state="pending"],
+.operation-state[data-state="review"] {
+    border-color: #79602e;
+    background: #30291e;
+    color: #efcf8e;
+}
+
+.investment-operation-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px;
+}
+
+.operation-section {
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid #333;
+    border-radius: 6px;
+    background: #1b1b1b;
+}
+
+.operation-section h4 {
+    margin: 0 0 12px;
+    color: #e2e2e2;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.operation-entry-list {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.operation-entry-list li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 9px 0;
+    border-top: 1px solid #303030;
+}
+
+.operation-entry-list li:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.operation-entry-list li:last-child {
+    padding-bottom: 0;
+}
+
+.operation-entry-list li > span,
+.movement-description {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.operation-entry-list li > strong {
+    flex: 0 0 auto;
+    color: #e5e5e5;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.operation-entry-list small {
+    display: block;
+    margin-top: 4px;
+    color: #9ba3aa;
+    line-height: 1.45;
+}
+
+.operation-summary dl {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+}
+
+.operation-summary dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #303030;
+}
+
+.operation-summary dl > div:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.operation-summary dt {
+    color: #9ba3aa;
+}
+
+.operation-summary dd {
+    margin: 0;
+    color: #e5e5e5;
+    text-align: right;
+}
+
+.operation-empty {
+    margin: 0;
+    color: #9ba3aa;
+}
+
+@media (max-width: 900px) {
+    .investment-operation-card details > summary {
+        grid-template-columns: 90px minmax(0, 1fr) 120px 16px;
+    }
+
+    .operation-investments {
+        grid-column: 2 / 3;
+        grid-row: 2;
+        font-size: 12px;
+    }
+
+    .operation-total {
+        grid-column: 3;
+        grid-row: 1;
+    }
+
+    .operation-state {
+        grid-column: 3;
+        grid-row: 2;
+        justify-self: end;
+    }
+
+    .investment-operation-card details > summary::after {
+        grid-column: 4;
+        grid-row: 1 / span 2;
+    }
+}
+
+@media (max-width: 600px) {
+    .investment-operation-history > .box-body {
+        padding: 14px;
+    }
+
+    .investment-operation-card details > summary {
+        grid-template-columns: minmax(0, 1fr) auto 16px;
+        gap: 8px 12px;
+        padding: 12px;
+    }
+
+    .operation-date {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .operation-main {
+        grid-column: 1;
+        grid-row: 2;
+    }
+
+    .operation-investments {
+        grid-column: 1 / -1;
+        grid-row: 3;
+    }
+
+    .operation-total {
+        grid-column: 2;
+        grid-row: 2;
+        align-self: end;
+    }
+
+    .operation-state {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .investment-operation-card details > summary::after {
+        grid-column: 3;
+        grid-row: 1 / span 2;
+    }
+
+    .investment-operation-details {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 10px;
+    }
+}

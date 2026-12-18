@@ -261,6 +261,7 @@ class InvestmentEventListTests(TestCase):
                 facts={
                     'date': '2026-11-01T00:00:00Z',
                     'type': direction,
+                    'description': 'Aplicação - LCI teste' if direction == 'DEBIT' and status == 'POSTED' and currency == 'BRL' else 'Pagamento efetuado - Pagamento Fatura',
                     'status': status,
                     'currencyCode': currency,
                     'amount': 10,
@@ -274,3 +275,15 @@ class InvestmentEventListTests(TestCase):
         self.assertEqual(row['cash_candidates'][0]['facts']['type'], 'DEBIT')
         self.assertEqual(row['cash_candidates'][0]['facts']['status'], 'POSTED')
         self.assertEqual(row['cash_candidates'][0]['facts']['currencyCode'], 'BRL')
+
+    def test_unmapped_event_offers_only_owned_active_investments_as_explicit_destinations(self):
+        self.source.investment = None
+        self.source.save(update_fields=['investment'])
+        event = self.event('new', type='BUY')
+
+        status, data = self.get()
+
+        row = next(item for item in data['events'] if item['id'] == event.pk)
+        self.assertEqual(status, 200)
+        self.assertFalse(row['mapped'])
+        self.assertEqual(row['investment_options'], [{'id': self.investment.pk, 'label': f'{self.investment.description} · Renda variável · {self.investment.broker.description}'}])

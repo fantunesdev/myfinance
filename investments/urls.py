@@ -8,14 +8,17 @@ from investments.views.dashboard import InvestmentsDashboardView
 from investments.views.investment import InvestmentView
 from investments.views.transaction import InvestmentTransactionView
 from investments.views.product import product_detail
+from investments.views.operation import InvestmentOperationHistoryView
 
 asset_view = AssetView()
 broker_view = BrokerView()
 dashboard_view = InvestmentsDashboardView()
+operation_history_view = InvestmentOperationHistoryView()
 investment_view = InvestmentView()
 transaction_view = InvestmentTransactionView()
 
 urlpatterns = [
+    path('operacoes/', operation_history_view.history, name='investment_operation_history'),
     path('conciliacao/',event_views.event_page,name='investment_events'),
     path('conciliacao/eventos/',event_views.event_list,name='investment_event_list'),
     path('conciliacao/coletar/',event_views.enqueue,name='investment_event_collect'),

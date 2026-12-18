@@ -9,6 +9,7 @@ from investments.events import investment_atomic
 from investments.models import Asset, Broker, Investment, InvestmentTransaction
 from investments.services.base import InvestmentBaseService
 from investments.services.investment import InvestmentService
+from investments.services.operation import InvestmentOperationService
 from login.models import User
 
 DEFAULT_WALLET_BROKER_DESCRIPTION = 'Caixa de investimentos'
@@ -43,8 +44,17 @@ class InvestmentTransactionService(InvestmentBaseService):
             ).quantize(Decimal('0.01'))
         before = cls.snapshot_balances(instance.user, [instance.investment_id])
         instance.save()
-        cls.sync_manual_wallet_counterpart(instance)
+        counterpart = cls.sync_manual_wallet_counterpart(instance)
         cls.validate_balances(instance.user, [instance.investment_id], before)
+        operation_movements = [instance] + ([counterpart] if counterpart else [])
+        InvestmentOperationService.create(
+            user=user,
+            kind=InvestmentOperationService.manual_kind(instance),
+            date=instance.date,
+            movements=operation_movements,
+            description=instance.investment.description,
+            notes=instance.notes,
+        )
         return instance
 
     @classmethod
@@ -57,6 +67,8 @@ class InvestmentTransactionService(InvestmentBaseService):
         instance.user = original.user
         if hasattr(original, 'pluggy_snapshot') or original.reconciled_operations.exists() or original.bank_cash_reviews.exists():
             raise ValidationError('Esta avaliação é da Pluggy e não pode ser editada manualmente.')
+        if any(operation.cash_allocations.exists() for operation in original.financial_operations.all()):
+            raise ValidationError('As origens desta operação estão alocadas. Revise o funding da operação como um conjunto.')
         if original.statement_transaction_id:
             raise ValidationError('Este aporte vem do extrato. Edite o lançamento financeiro de origem.')
         if original.operation_id:
@@ -87,6 +99,7 @@ class InvestmentTransactionService(InvestmentBaseService):
             for item in (instance, counterpart):
                 cls.validate_funding(item)
             cls.validate_balances(original.user, [item.investment_id for item in members], before)
+            InvestmentOperationService.refresh_dates_for_movements(members)
             return instance
         instance.full_clean()
         before = cls.snapshot_balances(original.user, [original.investment_id, instance.investment_id])
@@ -99,6 +112,7 @@ class InvestmentTransactionService(InvestmentBaseService):
             cls.sync_manual_wallet_counterpart(instance)
         cls.validate_funding(instance)
         cls.validate_balances(original.user, [original.investment_id, instance.investment_id], before)
+        InvestmentOperationService.refresh_dates_for_movements([instance])
         return instance
 
     @classmethod
@@ -113,6 +127,10 @@ class InvestmentTransactionService(InvestmentBaseService):
         members = cls.operation_members(instance) if instance.operation_id else [instance]
         if any(item.reconciled_operations.exists() or item.bank_cash_reviews.exists() or item.cash_allocations_out.exists() for item in members):
             raise ValidationError('A operação está conciliada ou financia uma aplicação; revise suas dependências.')
+        operations = {operation.pk: operation for item in members for operation in item.financial_operations.all()}
+        if any(operation.reconciliations.exists() or operation.bank_trades.exists()
+               for operation in operations.values()):
+            raise ValidationError('A operação conciliada não pode ser excluída manualmente; revise sua conciliação primeiro.')
         ids = [item.pk for item in members]
         if cls.model.objects.filter(funding_transaction_id__in=ids).exclude(pk__in=ids).exists():
             raise ValidationError(
@@ -120,8 +138,13 @@ class InvestmentTransactionService(InvestmentBaseService):
             )
         investments = [item.investment_id for item in members]
         before = cls.snapshot_balances(instance.user, investments)
+        for operation in operations.values():
+            operation.cash_allocations.all().delete()
         cls.model.objects.filter(pk__in=ids, user=instance.user).delete()
         cls.validate_balances(instance.user, investments, before)
+        for operation in operations.values():
+            if not operation.movement_links.exists():
+                operation.delete()
 
     @classmethod
     def operation_members(cls, instance):
@@ -227,6 +250,7 @@ class InvestmentTransactionService(InvestmentBaseService):
             existing.save(update_fields=['amount', 'date', 'notes'])
             if financial_change:
                 cls.validate_balances(statement_transaction.user, [wallet.pk], before)
+            cls.ensure_statement_operation(statement_transaction, existing)
             return existing
         instance = cls.model.objects.create(
             investment=wallet,
@@ -237,7 +261,24 @@ class InvestmentTransactionService(InvestmentBaseService):
             notes=statement_transaction.description,
             user=statement_transaction.user,
         )
+        cls.ensure_statement_operation(statement_transaction, instance)
         return instance
+
+    @classmethod
+    def ensure_statement_operation(cls, statement_transaction, movement):
+        operation = InvestmentOperationService.root_for_movements(statement_transaction.user, [movement])
+        if operation:
+            InvestmentOperationService.refresh_dates_for_movements([movement])
+            return operation
+        return InvestmentOperationService.create(
+            user=statement_transaction.user,
+            kind='other',
+            date=movement.date,
+            movements=[movement],
+            description=statement_transaction.description or 'Aporte externo no caixa',
+            notes=movement.notes,
+            idempotency_key=f'statement-contribution:{statement_transaction.pk}',
+        )
 
     @classmethod
     @investment_atomic()
@@ -248,7 +289,15 @@ class InvestmentTransactionService(InvestmentBaseService):
             if cls._should_sync_statement_transaction(statement_transaction):
                 raise cls.unlinked_statement_error(statement_transaction)
             return
-        if existing.funded_transactions.exists() or existing.cash_allocations_out.exists() or existing.reconciled_operations.exists() or existing.bank_cash_reviews.exists() or existing.operation_id:
+        operations = list(existing.financial_operations.all())
+        if (
+            existing.funded_transactions.exists()
+            or existing.cash_allocations_out.exists()
+            or existing.reconciled_operations.exists()
+            or existing.bank_cash_reviews.exists()
+            or existing.operation_id
+            or any(operation.reconciliations.exists() or operation.bank_trades.exists() for operation in operations)
+        ):
             raise ValidationError(
                 'Este lançamento já financia uma aplicação. Desfaça a aplicação antes de excluir ou recategorizar a origem.'
             )
@@ -256,6 +305,14 @@ class InvestmentTransactionService(InvestmentBaseService):
         before = cls.snapshot_balances(statement_transaction.user, [wallet_id])
         existing.delete()
         cls.validate_balances(statement_transaction.user, [wallet_id], before)
+        for operation in operations:
+            if (
+                not operation.movement_links.exists()
+                and not operation.cash_allocations.exists()
+                and not operation.reconciliations.exists()
+                and not operation.bank_trades.exists()
+            ):
+                operation.delete()
         statement_transaction._removed_investment_contribution_for = statement_transaction.pk
 
     @classmethod
@@ -285,10 +342,10 @@ class InvestmentTransactionService(InvestmentBaseService):
             funding_transaction = cls.model.objects.get(pk=funding_transaction.pk, user=source.user)
             if funding_transaction.investment_id != source.pk or funding_transaction.type != 'aporte':
                 raise ValidationError('A origem deve ser um aporte do caixa.')
-            # Applying a particular funding entry is a single operation; retrying POST must not apply it twice.
-            if funding_transaction.funded_transactions.exists():
-                raise ValidationError('Este aporte já foi aplicado. Edite ou desfaça a aplicação existente.')
+            if not source.default_wallet_for_id:
+                raise ValidationError('A origem de funding deve ser um aporte do caixa de investimentos.')
             allocated = sum((a.amount for a in funding_transaction.cash_allocations_out.all()), Decimal('0'))
+            allocated += sum((m.amount for m in funding_transaction.funded_transactions.all()), Decimal('0'))
             if amount > funding_transaction.amount - allocated or transaction_date < funding_transaction.date:
                 raise ValidationError('O valor e a data devem respeitar o aporte de origem.')
         position = InvestmentService.get_position(source, as_of=transaction_date)
@@ -315,13 +372,31 @@ class InvestmentTransactionService(InvestmentBaseService):
             operation_id=operation_id,
             notes=notes,
             user=source.user,
-            funding_transaction=funding_transaction,
         )
         debit.full_clean()
         credit.full_clean()
         before = cls.snapshot_balances(source.user, [source.pk, destination.pk])
         debit.save()
         credit.save()
+        operation = InvestmentOperationService.create(
+            user=source.user,
+            kind='application' if source.default_wallet_for_id else 'transfer',
+            date=transaction_date,
+            movements=[debit, credit],
+            description=f'{source} → {destination}',
+            notes=notes,
+            roles={debit.pk: 'source', credit.pk: 'destination'},
+        )
+        if funding_transaction:
+            from bank_sync.investment_events import allocate_cash
+            allocate_cash(
+                source.user,
+                source,
+                debit,
+                transaction_date,
+                [{'credit_id': funding_transaction.pk, 'amount': amount}],
+                operation=operation,
+            )
         cls.validate_balances(source.user, [source.pk, destination.pk], before)
         return debit, credit
 
@@ -402,6 +477,14 @@ class InvestmentTransactionService(InvestmentBaseService):
         )
         records.extend([debit, credit])
         cls.validate_balances(source.user, [source.pk, wallet.pk], before)
+        InvestmentOperationService.create(
+            user=source.user,
+            kind='redemption',
+            date=transaction_date,
+            movements=records,
+            description=f'Resgate de {source}',
+            notes=notes,
+        )
         return records
 
     @classmethod

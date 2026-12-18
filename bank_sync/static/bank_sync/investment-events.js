@@ -68,13 +68,13 @@ const reconciliationHelp = {
     overview: `Esta tela confere o caminho do dinheiro: como ele entrou no caixa e em qual ativo foi aplicado. O caixa é o controle interno dessas entradas e saídas, não uma nova conta bancária.\n\nA revisar reúne pendências; Histórico reúne eventos registrados, vinculados ou ignorados; Extrato bancário mostra comprovantes para conferir débitos e créditos. Os contadores representam registros, não dinheiro.\n\nUm ativo pode já estar incluído no patrimônio por uma avaliação de saldo e ainda ter sua compra pendente no histórico. Conciliar documenta essa operação.`,
     collect: `Busca na Pluggy os eventos e comprovantes disponíveis e agenda seu processamento. A cobertura depende do que a instituição fornece: uma operação pode aparecer no banco e ainda não ter chegado aqui.\n\nDados incompletos continuam para revisão. Esta consulta de movimentações não substitui as avaliações independentes conferidas no produto.`,
     process: `Usa os dados já recebidos, sem consultar novamente a Pluggy. Tenta vincular registros existentes e registrar operações com informações completas e correspondência inequívoca.\n\nPode criar lançamentos financeiros comprovados; não é apenas uma simulação. Origem de dinheiro ausente, informações conflitantes e mais de uma correspondência mantêm a operação pendente.`,
-    group: `Use quando um único débito bancário paga várias compras. Exemplo: uma compra de R$ 600 e outra de R$ 400 pagas por um único débito de R$ 1.000. Cada compra continua no seu ativo; somente o comprovante é compartilhado.\n\nMarque o checkbox para abrir a lista de compras possíveis. Esta compra já fica selecionada; marque na lista as outras que compartilham o débito. As opções são compras pendentes da mesma data, na página exibida, com pelo menos um comprovante bancário em comum. Essa compatibilidade não comprova sozinha a liquidação: confira os documentos. São necessárias pelo menos duas compras.\n\nDuas origens de dinheiro financiando uma única compra não são um grupo de compras: nesse caso, use Adicionar origem. Se não houver outra compra elegível na lista exibida, o checkbox fica desabilitado e o motivo aparece ao lado. Se houver outras páginas, consulte-as; a seleção é feita com as compras da página atual.`,
+    group: `Use quando um único débito bancário paga várias compras. Exemplo: uma compra de R$ 600 e outra de R$ 400 pagas por um único débito de R$ 1.000. Cada compra continua no seu ativo; somente o comprovante é compartilhado.\n\nMarque o checkbox para abrir a lista de compras possíveis. Esta compra já fica selecionada; marque na lista as outras que compartilham o débito. As opções são compras pendentes da mesma data, na página exibida, com pelo menos um comprovante bancário em comum. Essa compatibilidade não comprova sozinha a liquidação: confira os documentos. São necessárias pelo menos duas compras.\n\nDuas origens financiando uma única compra não formam um grupo de compras: selecione as entradas de origem na lista múltipla abaixo. Se não houver outra compra elegível, o checkbox fica desabilitado e o motivo aparece ao lado.`,
     transfer: `Selecione as duas pontas comprovadas de uma transferência de custódia: saída e entrada do mesmo ativo. Isso documenta a mudança de custódia sem criar um novo aporte externo. Uma ponta sozinha não forma a operação completa.`,
-    funding: `São as entradas no caixa que financiaram a compra. Exemplo: R$ 950 de resgate e R$ 50 de provento financiam uma compra de R$ 1.000.\n\nUse Adicionar origem quando houver mais de uma entrada. Distribua apenas os valores utilizados: a soma deve ser exatamente igual ao débito. Assim fica documentado como o dinheiro entrou no caixa e em qual ativo foi aplicado.`,
+    funding: `São as entradas no caixa que financiaram a compra. Exemplo: R$ 950 de resgate e R$ 50 de provento financiam uma compra de R$ 1.000.\n\nMarque todas as entradas na lista múltipla. Os valores são distribuídos automaticamente até cobrir o débito e podem ser ajustados. A soma deve ser exatamente igual ao débito. Assim fica documentado como o dinheiro entrou no caixa e em qual ativo foi aplicado.`,
     'Como deseja resolver?': `Registrar operação cria os lançamentos de uma compra, resgate ou provento ainda não registrados. Exige comprovantes e, para compras, a origem do dinheiro.\n\nVincular a um lançamento existente associa o evento da Pluggy a uma operação já registrada, sem repeti-la. Uma avaliação de saldo não equivale ao registro da compra.\n\nIgnorar com justificativa encerra a pendência sem criar lançamentos e preserva o motivo. Eventos anteriores à abertura conciliada e alterações da fonte têm opções próprias para preservar os registros anteriores.`,
     'Lançamentos do MyFinance': `Mostra movimentações já registradas para este investimento, do tipo esperado, até sete dias antes ou depois do evento. Alguns resgates históricos também podem corresponder ao investimento consolidado de origem.\n\nSe estiver vazio, não foi encontrado lançamento compatível nessa seleção: a operação pode não ter sido registrada, estar em outro título ou data, ou existir apenas como avaliação de saldo. Não é uma lista de todos os lançamentos do aplicativo.\n\nSem lançamentos compatíveis, a opção de vínculo fica desabilitada. Para um evento novo cuja operação não foi registrada, use Registrar operação. Para eventos históricos, confira os registros anteriores antes de decidir pelo vínculo ou descarte justificado.`,
     'Liquidação na conta bancária': `É o comprovante da saída ou entrada efetiva de dinheiro na conta. Em uma compra, selecione o débito que pagou a aplicação; em um resgate ou provento, selecione o crédito recebido. Não é a origem que financiou a compra.\n\nAs opções são comprovantes efetivados em reais, da conexão correspondente, até sete dias antes ou depois, com o sentido esperado e sem vínculo com outra conciliação. Na confirmação, os valores também precisam corresponder.\n\nSe estiver vazio, o comprovante pode não ter sido recebido, estar fora do período, pendente, em outra moeda ou já utilizado. Consulte a Pluggy e confira o extrato; não escolha outro comprovante apenas para preencher o formulário.`,
-    'Entrada de origem': `É um crédito registrado no caixa, anterior ou do mesmo dia da compra, com valor ainda disponível. Pode vir de aporte, resgate ou provento.\n\nSe uma entrada esperada não aparece, pode estar sem registro no caixa, já ter sido utilizada ou ter data posterior à compra. Um título aparecer zerado não significa que o resgate foi registrado com sua entrada no caixa.\n\nConfira primeiro o registro do dinheiro de origem. Não crie um novo aporte externo para substituir um resgate ou provento ausente no histórico.`,
+    'Entradas de origem': `São créditos registrados no caixa, anteriores ou do mesmo dia da compra, com valor ainda disponível. Podem vir de aporte, resgate ou provento. Marque todas as entradas que financiaram esta compra; o sistema distribui o débito entre elas.\n\nSe uma entrada esperada não aparece, pode estar sem registro no caixa, já ter sido utilizada ou ter data posterior à compra. Um título aparecer zerado não significa que o resgate foi registrado com sua entrada no caixa.\n\nConfira primeiro o registro do dinheiro de origem. Não crie um novo aporte externo para substituir um resgate ou provento ausente no histórico.`,
     'Valor utilizado (R$)': `Informe quanto desta entrada financiou a compra. Ao selecionar a origem, o campo é preenchido com todo o saldo disponível. O valor continua editável e obrigatório.\n\nSe utilizou tudo, mantenha o valor preenchido; se utilizou parte, ajuste para a parcela utilizada. O restante continua disponível para outras operações. Cada origem deve ser selecionada uma única vez, e a soma precisa fechar exatamente o débito.`,
     'Custo comprovado da parcela vendida ou transferida (R$)': `É o principal ou custo de aquisição da parcela resgatada, vendida ou transferida, comprovado pelo histórico. Não é o saldo atual nem necessariamente o valor recebido. Permite separar devolução de principal de resultado realizado. Se faltarem provas, mantenha para revisão.`,
     'Custo adicional comprovado da nota conjunta (R$)': `Informe apenas despesas adicionais comprovadas da liquidação conjunta que ainda não estejam incluídas nas compras. Se não houver, mantenha zero. Não some novamente uma taxa já contida nos valores recebidos.`,
@@ -459,6 +459,17 @@ function reviewForm(event, body, data, details) {
     }
     if (event.state === 'new' && !event.candidates.length && event.mapped !== false) action.value = 'apply';
     form.append(field(`${key}-action`, 'Como deseja resolver?', action));
+    const destinationSection = section();
+    const destination = choices([
+        ['', 'Selecione o investimento de destino'],
+        ...(event.investment_options || []).map(item => [String(item.id), item.label]),
+    ]);
+    destination.required = true;
+    destinationSection.append(field(`${key}-destination`, 'Investimento de destino', destination));
+    if (!(event.investment_options || []).length) {
+        destinationSection.append(el('p', 'Cadastre primeiro o investimento em Investimentos para poder associar este evento.', 'reconciliation-help'));
+    }
+    form.append(destinationSection);
     if (linkOption?.disabled) form.append(el('p', 'Vínculo indisponível: não há lançamentos do tipo esperado para este investimento até sete dias antes ou depois do evento. Uma avaliação de saldo não é o registro da operação.', 'reconciliation-help'));
     const existingSection = section();
     const existing = multipleChoices(event.candidates.map(m => [String(m.id), `${date(m.date)} · ${movementKinds[m.type] || m.type} · ${amount(m.amount)}${m.legacy ? ` · ${m.investment__description} (registro consolidado)` : ''}${m.description ? ` · ${m.description.slice(0, 80)}` : ''}`]));
@@ -486,7 +497,7 @@ function reviewForm(event, body, data, details) {
     const fundingSection = section();
     const fundingHeading = el('h5', 'De onde saiu o dinheiro?');
     fundingHeading.append(helpIcon('De onde saiu o dinheiro?', reconciliationHelp.funding));
-    fundingSection.append(fundingHeading, el('p', 'Distribua o valor do débito entre as entradas de caixa utilizadas.', 'reconciliation-help'));
+    fundingSection.append(fundingHeading, el('p', 'Marque as entradas de caixa utilizadas para financiar este débito.', 'reconciliation-help'));
     const allocationRows = el('div');
     const fundingSummary = el('p', undefined, 'reconciliation-funding-summary');
     fundingSummary.setAttribute('aria-live', 'polite');
@@ -512,32 +523,42 @@ function reviewForm(event, body, data, details) {
         }
     }
     const available = data.credits.filter(c => c.date <= (event.facts.tradeDate || event.facts.date).slice(0, 10));
-    let allocationNumber = 0;
-    function addAllocation() {
-        const index = allocationNumber++;
-        const row = el('div', undefined, 'reconciliation-allocation');
-        const credit = choices([['', 'Selecione uma entrada'], ...available.map(c => [String(c.id), `${date(c.date)} · ${amount(c.available)} disponíveis${c.notes ? ` · ${c.notes.slice(0, 65)}` : ''}`])]);
-        credit.required = true; credit.dataset.credit = 'true';
-        const value = fundingAmountInput(); value.required = true; value.dataset.amount = 'true';
-        credit.addEventListener('change', () => {
-            const balance = available.find(c => String(c.id) === credit.value)?.available || '';
-            value.dataset.maximum = balance;
-            value.value = formatFundingAmount(balance);
-            validateFundingAmount(value);
-            updateFundingSummary();
+    const availableById = new Map(available.map(item => [String(item.id), item]));
+    const fundingSources = multipleChoices(available.map(c => [String(c.id), `${date(c.date)} · ${amount(c.available)} disponíveis${c.notes ? ` · ${c.notes.slice(0, 65)}` : ''}`]));
+    fundingSection.append(field(`${key}-credits`, 'Entradas de origem', fundingSources));
+    const allocationInputs = new Map();
+    function syncAllocations() {
+        const previous = new Map([...allocationInputs].map(([id, input]) => [id, input.value]));
+        const chosen = checkedIds(fundingSources).map(String);
+        allocationRows.replaceChildren();
+        allocationInputs.clear();
+        let remaining = purchaseCents;
+        chosen.forEach((id, index) => {
+            const credit = availableById.get(id);
+            if (!credit) return;
+            const row = el('div', undefined, 'reconciliation-allocation');
+            const source = el('span', `${date(credit.date)} · ${amount(credit.available)} disponíveis${credit.notes ? ` · ${credit.notes.slice(0, 65)}` : ''}`, 'reconciliation-allocation-source');
+            const creditId = el('input'); creditId.type = 'hidden'; creditId.value = id; creditId.dataset.credit = 'true';
+            const value = fundingAmountInput(); value.required = true; value.dataset.amount = 'true';
+            value.dataset.maximum = credit.available;
+            if (previous.has(id)) value.value = previous.get(id);
+            else {
+                const availableCents = fundingCents(credit.available);
+                const usedCents = remaining === null ? availableCents : (availableCents < remaining ? availableCents : remaining);
+                value.value = usedCents > 0n ? formatFundingAmount(`${usedCents / 100n}.${String(usedCents % 100n).padStart(2, '0')}`) : '';
+            }
+            const currentCents = fundingCents(value.value);
+            if (remaining !== null && currentCents !== null) remaining -= currentCents;
+            allocationInputs.set(id, value);
+            value.addEventListener('input', updateFundingSummary);
+            row.append(source, creditId, field(`${key}-amount-${index}`, 'Valor utilizado (R$)', value));
+            allocationRows.append(row);
         });
-        value.addEventListener('input', updateFundingSummary);
-        const remove = el('button', 'Remover', 'reconciliation-link'); remove.type = 'button';
-        remove.addEventListener('click', () => { row.remove(); updateFundingSummary(); });
-        row.append(field(`${key}-credit-${index}`, 'Entrada de origem', credit), field(`${key}-amount-${index}`, 'Valor utilizado (R$)', value), remove);
-        allocationRows.append(row);
         updateFundingSummary();
     }
-    const addOrigin = el('button', 'Adicionar origem', 'reconciliation-link'); addOrigin.type = 'button';
-    addOrigin.addEventListener('click', addAllocation);
-    if (available.length) addAllocation();
-    else fundingSection.append(el('p', 'Não há entradas de caixa com saldo disponível até a data da compra. A entrada pode estar sem registro, já utilizada ou ter data posterior. Confira o aporte, resgate ou provento que forneceu o dinheiro antes de registrar a compra.', 'reconciliation-help'));
-    fundingSection.append(allocationRows, fundingSummary, addOrigin); form.append(fundingSection);
+    fundingSources.addEventListener('change', () => { syncAllocations(); refresh(); });
+    if (!available.length) fundingSection.append(el('p', 'Não há entradas de caixa com saldo disponível até a data da compra. A entrada pode estar sem registro, já utilizada ou ter data posterior. Confira o aporte, resgate ou provento que forneceu o dinheiro antes de registrar a compra.', 'reconciliation-help'));
+    fundingSection.append(allocationRows, fundingSummary); form.append(fundingSection);
     const feeSection = section();
     const sharedCost = numeric(); sharedCost.min = '0'; sharedCost.value = '0';
     feeSection.append(field(`${key}-fee`, 'Custo adicional comprovado da nota conjunta (R$)', sharedCost)); form.append(feeSection);
@@ -549,7 +570,8 @@ function reviewForm(event, body, data, details) {
     const submit = el('button', 'Confirmar', 'btn btn-primary'); submit.type = 'submit';
     const cancel = el('button', 'Fechar revisão', 'reconciliation-link'); cancel.type = 'button';
     cancel.addEventListener('click', () => { details.open = false; });
-    buttons.append(submit, cancel); form.append(buttons);
+    const submitHelp = el('small', undefined, 'reconciliation-submit-help');
+    buttons.append(submit, cancel); form.append(buttons, submitHelp);
     let submitting = false;
     let groupInput;
     let purchaseSection;
@@ -562,6 +584,8 @@ function reviewForm(event, body, data, details) {
         const grouped = selected.has(event.id) && selected.size > 1;
         const transfer = kind === 'transfer';
         show(existingSection, action.value === 'link');
+        show(destinationSection, applying && event.mapped === false);
+        destination.required = applying && event.mapped === false;
         show(classificationSection, applying && (event.source_kind || event.kind) === 'ambiguous');
         show(cashSection, (applying && !transfer) || (action.value === 'link' && event.cash_candidates.length > 0));
         const linkingIncomeCash = action.value === 'link' && event.kind === 'income'
@@ -578,7 +602,26 @@ function reviewForm(event, body, data, details) {
             for (const [id, input] of purchaseInputs) input.checked = selected.has(id);
             purchaseTotal.textContent = `Compras selecionadas: ${amount([...selected.values()].reduce((sum, item) => sum + Number(item.facts.netAmount ?? item.facts.amount), 0))}. Confira a soma com o débito e os custos comprovados.`;
         }
-        submit.disabled = submitting || !action.value || (applying && (transfer || (event.kind === 'buy' && groupInput?.checked)) && !grouped) || (event.mapped === false && !['ignore', 'keep'].includes(action.value));
+        const needsGroup = applying && (transfer || (event.kind === 'buy' && groupInput?.checked)) && !grouped;
+        const needsDestination = applying && event.mapped === false && (!destination.value || !(event.investment_options || []).length);
+        const blockedBy = [];
+        if (submitting) blockedBy.push('submitting');
+        if (!action.value) blockedBy.push('action');
+        if (needsGroup) blockedBy.push('group');
+        if (event.mapped === false && action.value === 'link') blockedBy.push('investment-link');
+        if (needsDestination) blockedBy.push((event.investment_options || []).length ? 'investment-destination' : 'no-investment-options');
+        const disabled = blockedBy.length > 0;
+        submit.dataset.blockedBy = blockedBy.join(',');
+        submit.dataset.destination = destination.value;
+        submit.dataset.mapped = String(event.mapped);
+        submit.dataset.fundingSources = String(checkedIds(fundingSources).length);
+        submit.disabled = disabled;
+        submitHelp.hidden = !disabled || submitting;
+        submitHelp.textContent = !action.value ? 'Escolha como deseja resolver o evento.'
+            : needsDestination && !(event.investment_options || []).length ? 'Não há investimento ativo em BRL disponível para associar. Cadastre ou ative o investimento antes de registrar.'
+                : needsDestination ? 'Selecione o investimento de destino no início deste formulário para liberar o registro.'
+                    : needsGroup ? (transfer ? 'Selecione as duas pontas da transferência.' : 'Marque outra compra na lista do grupo ou desmarque “Agrupar com outras compras”.')
+                        : event.mapped === false && action.value === 'link' ? 'Associe o evento a um investimento antes de vincular um lançamento.' : '';
         submit.textContent = action.value === 'link' && linkingIncomeCash
             ? 'Vincular rendimento e registrar crédito no caixa'
             : { link: 'Vincular lançamento', apply: grouped ? `Confirmar ${selected.size} eventos selecionados` : 'Registrar operação', ignore: 'Ignorar evento', keep: 'Manter registros atuais' }[action.value] || 'Selecione como deseja resolver';
@@ -587,7 +630,7 @@ function reviewForm(event, body, data, details) {
     action.addEventListener('change', () => {
         if (action.value !== 'apply' && selected.has(event.id)) clearSelection();
         refresh();
-    }); classification.addEventListener('change', refresh);
+    }); classification.addEventListener('change', refresh); destination.addEventListener('change', refresh);
     cash.addEventListener('change', refresh); existing.addEventListener('change', refresh);
     if (event.state === 'new' && ['buy', 'transfer'].includes(event.kind) && event.mapped !== false) {
         const group = el('label', undefined, 'reconciliation-group');
@@ -640,6 +683,7 @@ function reviewForm(event, body, data, details) {
         try {
             if (action.value === 'link' && !checkedIds(existing).length) throw Error('Marque ao menos um lançamento do MyFinance para vincular.');
             if (action.value === 'apply' && event.kind !== 'transfer' && !checkedIds(cash).length) throw Error('Marque a liquidação na conta bancária antes de registrar a operação.');
+            if (action.value === 'apply' && ['buy', 'tax'].includes(event.kind) && !checkedIds(fundingSources).length) throw Error('Marque as entradas de origem que financiaram o débito.');
             const grouped = action.value === 'apply' && selected.has(event.id) && selected.size > 1;
             const allocations = !fundingSection.hidden ? [...allocationRows.children].map(row => ({ credit_id: Number(row.querySelector('[data-credit]').value), amount: readFundingAmount(row.querySelector('[data-amount]').value) })) : [];
             if (new Set(allocations.map(a => a.credit_id)).size !== allocations.length) throw Error('Selecione cada entrada de origem uma única vez.');
@@ -648,6 +692,7 @@ function reviewForm(event, body, data, details) {
                 events: grouped ? [...selected.values()].map(item => ({ id: item.id, revision: item.revision })) : [],
                 movement_ids: !existingSection.hidden ? checkedIds(existing) : [],
                 cash_ids: !cashSection.hidden ? checkedIds(cash) : [],
+                investment_id: action.value === 'apply' && event.mapped === false ? destination.value : null,
                 allocations, principal: !principalSection.hidden ? principal.value : null,
                 kind: !classificationSection.hidden ? classification.value : null,
                 shared_cost: !feeSection.hidden ? sharedCost.value || '0' : '0',

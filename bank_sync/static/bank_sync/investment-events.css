@@ -109,7 +109,7 @@
 .reconciliation-choice:has(input:checked) { background: #5e0000; border-color: #8b0000; }
 .reconciliation-choice:focus-within { outline: 2px solid #b56971; outline-offset: 1px; }
 .reconciliation-form small { color: #adb5bd; line-height: 1.5; }
-.reconciliation-allocation { display: grid; grid-template-columns: minmax(0, 1fr) 145px auto; gap: 10px; align-items: end; margin-bottom: 10px; }
+.reconciliation-allocation { display: grid; grid-template-columns: minmax(0, 1fr) 145px; gap: 10px; align-items: end; margin-bottom: 10px; }
 .reconciliation-allocation .reconciliation-field { margin: 0; }
 .reconciliation-funding-summary { padding: 10px 12px; margin: 8px 0 14px; border: 1px solid #555; border-radius: 4px; font-variant-numeric: tabular-nums; }
 .reconciliation-funding-summary[data-state="balanced"] { border-color: #4d8060; background: #1e3d2c; color: #c5e6d0; }

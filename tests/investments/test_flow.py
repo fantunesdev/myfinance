@@ -217,11 +217,16 @@ class InvestmentFlowTests(TestCase):
         self.assertTrue(InvestmentTransaction.objects.filter(pk=funding.pk).exists())
 
     def test_funding_link_is_separate_from_transfer_uuid(self):
+        from bank_sync.models import CashAllocation
+
         funding = self.record(self.wallet)
         _, destination = self.apply(funding=funding)
         funding.refresh_from_db()
         self.assertIsNone(funding.operation_id)
-        self.assertEqual(destination.funding_transaction_id, funding.pk)
+        self.assertIsNone(destination.funding_transaction_id)
+        allocation = CashAllocation.objects.get(credit=funding)
+        self.assertEqual(allocation.debit.investment_id, self.wallet.pk)
+        self.assertEqual(allocation.operation_id, destination.financial_operations.get().pk)
 
     def test_funding_replay_is_rejected_even_with_sufficient_wallet_balance(self):
         funding = self.record(self.wallet)
@@ -231,12 +236,12 @@ class InvestmentFlowTests(TestCase):
             self.apply(funding=funding)
         self.assertEqual((self.value(self.wallet), self.value()), (Decimal('1000'), Decimal('1000')))
 
-    def test_funding_can_be_used_again_after_operation_deleted(self):
+    def test_deleting_unreconciled_operation_releases_funding(self):
         funding = self.record(self.wallet)
         _, destination = self.apply(funding=funding)
         Service.delete(destination)
-        self.apply(funding=funding)
-        self.assertEqual(self.value(), Decimal('1000'))
+        self.assertEqual(self.value(), Decimal('0'))
+        self.assertEqual(funding.cash_allocations_out.count(), 0)
 
     def test_funding_amount_and_date_cannot_be_exceeded(self):
         funding = self.record(self.wallet)

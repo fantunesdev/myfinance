@@ -23,6 +23,15 @@ document.querySelectorAll('input[data-pin-code]').forEach((source) => {
         source.value = digits.map((input) => input.value).join('');
     }
 
+    function submitUnlockWhenComplete() {
+        if (digits.some((input) => !input.value)) return;
+        const form = source.closest('form.investment-pin-unlock-form');
+        if (!form || form.dataset.pinSubmitting === 'true') return;
+        form.dataset.pinSubmitting = 'true';
+        if (form.requestSubmit) form.requestSubmit();
+        else form.submit();
+    }
+
     function fill(start, value) {
         const numbers = value.replace(/[^0-9]/g, '').slice(0, 4 - start);
         digits.slice(start).forEach((input) => { input.value = ''; });
@@ -32,6 +41,7 @@ document.querySelectorAll('input[data-pin-code]').forEach((source) => {
         sync();
         const next = Math.min(start + numbers.length, digits.length - 1);
         digits[next].focus();
+        submitUnlockWhenComplete();
     }
 
     digits.forEach((input, index) => {
@@ -44,6 +54,7 @@ document.querySelectorAll('input[data-pin-code]').forEach((source) => {
             input.value = value;
             sync();
             if (value && index < digits.length - 1) digits[index + 1].focus();
+            submitUnlockWhenComplete();
         });
         input.addEventListener('keydown', (event) => {
             if (event.key === 'Backspace' && !input.value && index > 0) {

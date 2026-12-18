@@ -12,6 +12,7 @@ from investments.forms.investment import (InvestmentApplicationFromWalletForm,
 from investments.models import Investment
 from investments.services.investment import InvestmentService
 from investments.services.transaction import InvestmentTransactionService
+from investments.services.dashboard import valuation_metadata
 from investments.views.base import InvestmentCrudView
 
 
@@ -32,12 +33,15 @@ class InvestmentView(InvestmentCrudView):
         if self._context == 'get_all':
             return {}
 
+        position = InvestmentService.get_position(instance)
+
         return {
             'transactions': instance.transactions.filter(user=request.user).order_by('-date', '-id'),
-            'position': InvestmentService.get_position(instance),
+            'position': position,
             'average_purchase_price': InvestmentService.get_average_purchase_price(instance),
             'position_history': InvestmentService.get_position_history(instance),
             'default_wallet': InvestmentTransactionService.get_default_wallet(request.user),
+            'valuation_metadata': valuation_metadata(position),
         }
 
     @method_decorator(login_required)

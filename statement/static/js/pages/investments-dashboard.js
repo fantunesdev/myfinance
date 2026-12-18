@@ -329,7 +329,7 @@ function renderPositionGroups(positions) {
         details.appendChild(summary);
 
         const unitMetrics = ['variable_income', 'crypto'].includes(type) && !entries.some(entry => entry.is_portfolio);
-        const columns = ['Investimento', 'Broker', ...(unitMetrics ? ['Quantidade', 'Preço médio'] : []), 'Valor'];
+        const columns = ['Investimento', 'Broker', ...(unitMetrics ? ['Quantidade', 'Preço médio'] : []), 'Valor', 'Fonte / data'];
         const scroll = document.createElement('div');
         scroll.className = 'investment-table-scroll';
         const table = document.createElement('table');
@@ -358,6 +358,14 @@ function renderPositionGroups(positions) {
                 cell(row, position.average_purchase_price === null ? '—' : (price < 0.01 ? smallUnitPrice : money).format(price));
             }
             cell(row, money.format(Number(position.value)));
+            const valuation = position.valuation;
+            const referenceDate = valuation?.date
+                ? String(valuation.date).slice(0, 10).split('-').reverse().join('/')
+                : '';
+            const valuationLabel = valuation?.status === 'valuation_missing'
+                ? 'Avaliação pendente'
+                : [valuation?.source, referenceDate].filter(Boolean).join(' · ') || '—';
+            cell(row, valuationLabel);
             body.appendChild(row);
         }
         table.appendChild(body);

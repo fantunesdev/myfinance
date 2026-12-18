@@ -132,4 +132,6 @@ def register_maturity(user, cash_id, revision, source_id, confirmation, evidence
     review = InvestmentCashReview.objects.create(cash=cash, revision=cash.revision, action='apply', automatic=False,
         evidence=f'{notes} Principal R$ {plan["principal"]}; recebido R$ {plan["amount"]}; resultado líquido R$ {plan["net_gain"]}; conferência {confirmation}.')
     review.movements.set(made)
+    from investments.services.operation import InvestmentOperationService
+    InvestmentOperationService.for_cash_review(review, kind='maturity', description=f'Vencimento de {inv}')
     return review, funding

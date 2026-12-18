@@ -81,9 +81,9 @@ test('positions group only by type with totals and category-specific columns', a
     assert.equal(fixed.children[0].children.length, 2);
     assert.equal(fixed.children[0].children[0].textContent, 'Renda fixa');
     assert.equal(asMoney(fixed.children[0].children[1].textContent), 'R$ 1.000,00');
-    assert.deepEqual(descendants(fixed, 'TH').map(th => th.textContent), ['Investimento', 'Broker', 'Valor']);
+    assert.deepEqual(descendants(fixed, 'TH').map(th => th.textContent), ['Investimento', 'Broker', 'Valor', 'Fonte / data']);
     const variable = group(page, 'variable_income');
-    assert.equal(descendants(variable, 'TBODY')[0].children[0].children.length, 5);
+    assert.equal(descendants(variable, 'TBODY')[0].children[0].children.length, 6);
     assert.equal(asMoney(descendants(variable, 'TBODY')[0].children[0].children[3].textContent), 'R$ 21,82');
     const crypto = group(page, 'crypto');
     assert.equal(asMoney(crypto.children[0].children[1].textContent), 'R$ 500,00');

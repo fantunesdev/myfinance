@@ -19,7 +19,7 @@ from bank_sync.services import configured_reader
 from bank_sync.investments import ready
 from clients.pluggy.reader import ProbeError
 from investments.events import investment_atomic
-from investments.models import InvestmentTransaction as Movement
+from investments.models import Investment, InvestmentTransaction as Movement
 from investments.services.investment import InvestmentService
 from investments.services.transaction import (
     InvestmentTransactionService as Service,
@@ -236,7 +236,8 @@ def reconcile(
     evidence='',
     expected_kind=None,
     allocations=(),
-    cash_ids=()
+    cash_ids=(),
+    investment_id=None,
 ):
     Service.lock_user(user)
     event = InvestmentEvent.objects.select_for_update().get(pk=pk, connection__user=user)
@@ -252,6 +253,8 @@ def reconcile(
             op.save(update_fields=['state', 'evidence'])
             ids = list(op.event_memberships.values_list('event_id', flat=True))
             InvestmentEvent.objects.filter(pk__in=[op.event_id, *ids]).update(state='linked', reason=evidence)
+            from investments.services.operation import InvestmentOperationService
+            InvestmentOperationService.for_reconciliation(op)
         else:
             event.state = 'ignored'
             event.reason = evidence
@@ -260,9 +263,15 @@ def reconcile(
     if event.state == 'conflict':
         raise ValidationError('O evento mudou; revise a versão atual.')
     if hasattr(event, 'operation_membership'):
-        return event.operation_membership.operation
+        existing = event.operation_membership.operation
+        from investments.services.operation import InvestmentOperationService
+        InvestmentOperationService.for_reconciliation(existing)
+        return existing
     if hasattr(event, 'operation'):
-        return event.operation
+        existing = event.operation
+        from investments.services.operation import InvestmentOperationService
+        InvestmentOperationService.for_reconciliation(existing)
+        return existing
     if not event.last_seen_job_id or event.last_seen_job.state != 'succeeded':
         raise ValidationError('Conclua uma coleta completa antes de conciliar este evento.')
     if action == 'ignore':
@@ -272,10 +281,24 @@ def reconcile(
         event.reason = evidence
         event.save()
         return None
-    sources = list(event.investments.filter(investment__user=user))
+    sources = list(event.investments.filter(connection=event.connection).select_for_update())
     if len(sources) != 1:
         raise ValidationError('Vincule o evento a um título inequívoco antes de aplicar.')
     source = sources[0]
+    if source.investment_id is None and action == 'apply' and investment_id:
+        inv = Investment.objects.select_for_update().filter(
+            pk=investment_id, user=user, status='active', asset__currency='BRL',
+        ).exclude(default_wallet_for__isnull=False).select_related('asset').first()
+        if not inv:
+            raise ValidationError('Selecione um investimento ativo em BRL pertencente à sua conta.')
+        if ExternalInvestment.objects.select_for_update().filter(investment=inv).exclude(pk=source.pk).exists():
+            raise ValidationError('Este investimento já está associado a outro cadastro da instituição.')
+        source.investment = inv
+        source.save(update_fields=['investment'])
+    elif investment_id and str(source.investment_id) != str(investment_id):
+        raise ValidationError('O investimento selecionado diverge do vínculo já cadastrado.')
+    if source.investment_id is None or source.investment.user_id != user.pk:
+        raise ValidationError('Associe explicitamente o evento a um investimento próprio antes de aplicar.')
     inv = source.investment
     kind, reason = classify(event.facts)
     if action == 'link':
@@ -299,6 +322,9 @@ def reconcile(
                            or abs((event_date(c.facts) - event_date(event.facts)).days) > 7 for c in cash)
                     or sum((abs(D(c.facts['amount'])) for c in cash), D(0)) != D(event.facts['netAmount'])):
                 raise ValidationError('A liquidação deve corresponder ao valor, sentido e data do evento.')
+            if direction == 'DEBIT':
+                from bank_sync.cash_reviews import validate_investment_debits
+                validate_investment_debits(user, cash)
         # Linking a documented cash receipt to an existing income entry must also
         # represent the proceeds in the investment wallet. Otherwise the receipt
         # is consumed by this reconciliation but cannot fund a later purchase.
@@ -326,6 +352,8 @@ def reconcile(
         op = ReconciledInvestmentOperation.objects.create(event=event, kind=kind, state=state, evidence=evidence)
         op.movements.set(rows)
         op.cash_evidence.set(cash)
+        from investments.services.operation import InvestmentOperationService
+        InvestmentOperationService.for_reconciliation(op)
         event.state = state
         event.save(update_fields=['state'])
         return op
@@ -356,6 +384,9 @@ def reconcile(
             raise ValidationError('Liquidação pendente ou em outra moeda.')
         if abs((event_date(c.facts) - when).days) > 7:
             raise ValidationError('Liquidação fora da janela de conciliação; revise as datas.')
+    if kind in ('buy', 'tax'):
+        from bank_sync.cash_reviews import validate_investment_debits
+        validate_investment_debits(user, cash)
     if inv.asset.currency != 'BRL':
         raise ValidationError('Conciliação automática disponível apenas em BRL.')
     raw = facts.get('netAmount')
@@ -490,12 +521,14 @@ def reconcile(
         made.append(m)
     Service.validate_balances(user, [wallet.pk, inv.pk], before)
     op.movements.set(made)
+    from investments.services.operation import InvestmentOperationService
+    InvestmentOperationService.for_reconciliation(op)
     event.state = 'applied'
     event.save(update_fields=['state'])
     return op
 
 
-def allocate_cash(user, wallet, debit, when, allocations):
+def allocate_cash(user, wallet, debit, when, allocations, operation=None):
     """Lock and reserve explicit funding for a cash debit within the caller's transaction."""
     if not allocations or len({int(a['credit_id']) for a in allocations}) != len(allocations):
         raise ValidationError('Informe créditos distintos que financiam o débito.')
@@ -512,7 +545,9 @@ def allocate_cash(user, wallet, debit, when, allocations):
         used += sum((m.amount for m in credit.funded_transactions.all()), D(0))
         if credit.date > when or amount > credit.amount - used:
             raise ValidationError('Crédito insuficiente ou posterior ao débito.')
-        CashAllocation.objects.create(credit=credit, debit=debit, amount=amount)
+        if operation and operation.user_id != user.pk:
+            raise ValidationError('A operação de funding pertence a outro usuário.')
+        CashAllocation.objects.create(credit=credit, debit=debit, amount=amount, operation=operation)
         total += amount
     if total != debit.amount:
         raise ValidationError('As parcelas devem fechar exatamente o débito.')
@@ -554,6 +589,8 @@ def reconcile_purchase_group(user, events, cash_ids, allocations, shared_cost, e
         for c in cash
     ):
         raise ValidationError('Liquidação incompatível.')
+    from bank_sync.cash_reviews import validate_investment_debits
+    validate_investment_debits(user, cash)
     fee = D(shared_cost or 0)
     if not fee.is_finite() or fee < 0 or fee.as_tuple().exponent < -2 or not evidence.strip():
         raise ValidationError('Informe custo comprovado e evidência da nota.')
@@ -628,6 +665,9 @@ def reconcile_purchase_group(user, events, cash_ids, allocations, shared_cost, e
         add(wallet, 'custo', fee, affects_value=False)
     Service.validate_balances(user, [s.investment_id for e, s in selected] + [wallet.pk], before)
     op.movements.set(made)
+    from investments.services.operation import InvestmentOperationService
+    financial_operation = InvestmentOperationService.for_reconciliation(op)
+    CashAllocation.objects.filter(debit=debit).update(operation=financial_operation)
     return op
 
 
@@ -722,4 +762,6 @@ def reconcile_transfer_group(user, selections, principal, evidence):
             made.append(m)
     Service.validate_balances(user, [inv.pk, dest.pk], before)
     op.movements.set(made)
+    from investments.services.operation import InvestmentOperationService
+    InvestmentOperationService.for_reconciliation(op)
     return op

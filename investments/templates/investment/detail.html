@@ -40,6 +40,11 @@
                     <p class="font-16">Vencimento: <strong>{{ instance.due_date|date:"d/m/Y" }}</strong></p>
                 {% endif %}
                 <p class="font-16">Valor atual: <strong>{{ position.value|to_reais }}</strong></p>
+                <p class="font-16">Fonte do saldo:
+                    <strong>{% if instance.valuation_policy_override %}{{ instance.get_valuation_policy_override_display }} (definida neste investimento){% else %}{{ valuation_metadata.source|default:'Sem avaliação disponível' }}{% endif %}</strong>
+                    {% if valuation_metadata.date %}· referência em {{ valuation_metadata.date }}{% endif %}
+                </p>
+                {% if valuation_metadata.status == 'valuation_missing' %}<p class="text-warning">Esta fonte foi selecionada, mas ainda não há avaliação registrada. O valor exibido segue o histórico interno.</p>{% endif %}
                 {% if instance.asset.asset_type == 'variable_income' or instance.asset.asset_type == 'crypto' %}
                     <p class="font-16">Quantidade: <strong>{{ position.quantity|format_quantity }}</strong></p>
                     <p class="font-16">Preço médio de compra:

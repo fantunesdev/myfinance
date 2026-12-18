@@ -32,6 +32,14 @@ class Broker(models.Model):
 
 
 class Asset(models.Model):
+    DEFAULT_VALUATION_POLICY_BY_TYPE = {
+        'fixed_income': 'pluggy',
+        'variable_income': 'pluggy',
+        'crypto': 'pluggy',
+        'currency': 'institution',
+        'international': 'pluggy',
+        'other': 'pluggy',
+    }
     TYPE_CHOICES = (
         ('fixed_income', 'Renda fixa'),
         ('variable_income', 'Renda variável'),
@@ -63,6 +71,10 @@ class Asset(models.Model):
     @property
     def income_behavior_label(self):
         return self.get_income_behavior_display()
+
+    @property
+    def default_valuation_policy(self):
+        return self.DEFAULT_VALUATION_POLICY_BY_TYPE.get(self.asset_type, 'institution')
 
     class Meta:
         ordering = ['asset_type', 'description']
@@ -123,11 +135,88 @@ class ProductValuation(models.Model):
         constraints = [models.UniqueConstraint(fields=['product', 'reference_key'], name='unique_product_valuation_reference')]
 
 
+class InvestmentOperation(models.Model):
+    """Economic operation that groups internal movements without replacing them."""
+    KIND_CHOICES = (
+        ('application', 'Aplicação'),
+        ('purchase', 'Compra'),
+        ('sale', 'Venda'),
+        ('redemption', 'Resgate'),
+        ('maturity', 'Vencimento'),
+        ('income', 'Provento'),
+        ('expense', 'Custo ou imposto'),
+        ('transfer', 'Transferência'),
+        ('valuation', 'Avaliação patrimonial'),
+        ('other', 'Outra operação'),
+    )
+    STATE_CHOICES = (
+        ('pending', 'Pendente'),
+        ('confirmed', 'Confirmada'),
+        ('review', 'Em revisão'),
+        ('ignored', 'Ignorada para investimentos'),
+        ('corrected', 'Corrigida'),
+        ('reversed', 'Revertida'),
+    )
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name='investment_operations')
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    state = models.CharField(max_length=16, choices=STATE_CHOICES, default='confirmed')
+    date = models.DateField()
+    description = models.CharField(max_length=180, blank=True)
+    notes = models.TextField(blank=True)
+    idempotency_key = models.CharField(max_length=120, blank=True, null=True)
+    supersedes = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.PROTECT, related_name='revisions'
+    )
+    movements = models.ManyToManyField(
+        'InvestmentTransaction', through='InvestmentOperationMovement', related_name='financial_operations'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-date', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'idempotency_key'],
+                name='unique_user_investment_operation_key',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.supersedes_id and self.supersedes.user_id != self.user_id:
+            raise ValidationError('A revisão deve pertencer ao mesmo usuário da operação original.')
+
+
+class InvestmentOperationMovement(models.Model):
+    ROLE_CHOICES = (
+        ('primary', 'Movimento principal'),
+        ('source', 'Origem'),
+        ('destination', 'Destino'),
+        ('result', 'Rendimento ou custo'),
+        ('valuation', 'Avaliação'),
+        ('other', 'Outro efeito'),
+    )
+
+    operation = models.ForeignKey(InvestmentOperation, on_delete=models.CASCADE, related_name='movement_links')
+    movement = models.ForeignKey('InvestmentTransaction', on_delete=models.CASCADE, related_name='operation_links')
+    role = models.CharField(max_length=16, choices=ROLE_CHOICES, default='primary')
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['operation', 'movement', 'role'], name='unique_operation_movement_role'),
+        ]
+
+
 class Investment(models.Model):
     hidden_detail_fields = ('default_wallet_for', 'default_wallet_for_id', 'product', 'product_id')
     STATUS_CHOICES = (
         ('active', 'Ativo'),
         ('closed', 'Encerrado'),
+    )
+    VALUATION_POLICY_CHOICES = (
+        ('pluggy', 'Posição da instituição via Pluggy'),
+        ('institution', 'Avaliação independente/manual'),
     )
 
     product = models.ForeignKey(InvestmentProduct, null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name='lots')
@@ -137,6 +226,9 @@ class Investment(models.Model):
     start_date = models.DateField()
     due_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='active')
+    valuation_policy_override = models.CharField(
+        max_length=20, choices=VALUATION_POLICY_CHOICES, null=True, blank=True
+    )
     notes = models.TextField(blank=True)
     user = models.ForeignKey(User, on_delete=models.PROTECT)
     default_wallet_for = models.OneToOneField(
@@ -153,11 +245,20 @@ class Investment(models.Model):
 
     @property
     def accepts_pluggy_value(self):
-        if self.product_id and self.product.valuation_policy == 'institution':
-            return False
+        return self.valuation_policy == 'pluggy'
+
+    @property
+    def valuation_policy(self):
+        # Group assessments remain authoritative for every lot in that product.
+        if self.product_id:
+            return self.product.valuation_policy
+        if self.valuation_policy_override:
+            return self.valuation_policy_override
         from bank_sync.models import ExternalInvestment
-        return not ExternalInvestment.objects.filter(investment=self,
-            connection__valuation_policy='institution').exists()
+        connection_policy = ExternalInvestment.objects.filter(investment=self).values_list(
+            'connection__valuation_policy', flat=True
+        ).first()
+        return connection_policy or self.asset.default_valuation_policy
 
     def clean(self):
         super().clean()

@@ -231,7 +231,7 @@ class EventTests(TestCase):
             },
         )
         second.investments.add(self.source)
-        self.cash.facts.update(type='DEBIT', amount=101)
+        self.cash.facts.update(type='DEBIT', amount=101, description='Aplicação - LCI teste')
         self.cash.save()
         credit = InvestmentTransaction.objects.create(
             user=self.user,

@@ -12,6 +12,30 @@ from investments.models import InvestmentTransaction as Movement
 from investments.services.transaction import InvestmentTransactionService as Service
 
 
+def investment_debit_rows(user):
+    """Only offer known investment settlements, never arbitrary account debits."""
+    return InvestmentCashEvidence.objects.filter(
+        connection__user=user,
+        operations__isnull=True,
+        facts__type='DEBIT',
+        facts__status='POSTED',
+        facts__currencyCode='BRL',
+    ).filter(
+        Q(facts__description__istartswith='Aplicação - ')
+        | Q(facts__description__istartswith='Compra - Criptomoedas')
+        | Q(facts__description__istartswith='Débito B3 - ')
+    )
+
+
+def validate_investment_debits(user, cash):
+    selected = [item.pk for item in cash if item.facts.get('type') == 'DEBIT']
+    if not selected:
+        return
+    eligible = set(investment_debit_rows(user).filter(pk__in=selected).values_list('pk', flat=True))
+    if eligible != set(selected):
+        raise ValidationError('Selecione débitos identificados como aplicação ou compra de investimento.')
+
+
 def bank_rows(user):
     reviewed = InvestmentCashReview.objects.filter(cash_id=OuterRef('pk'), revision=OuterRef('revision')).exclude(
         action='apply', trade__state='conflict',
@@ -36,9 +60,7 @@ def bank_rows(user):
     ).filter(
         Q(facts__type='CREDIT', facts__description__istartswith='Resgate - ')
         | Q(facts__type='CREDIT', facts__description__istartswith='Vencimento Renda Fixa - ')
-        | Q(facts__type='DEBIT', facts__description__istartswith='Aplicação - ')
-        | Q(facts__type='DEBIT', facts__description__istartswith='Compra - Criptomoedas')
-        | Q(facts__type='DEBIT', facts__description__istartswith='Débito B3 - ')
+        | Q(pk__in=investment_debit_rows(user).values('pk'))
     ).annotate(reviewed=Exists(reviewed), prior_to_baseline=prior_to_baseline)
 
 
