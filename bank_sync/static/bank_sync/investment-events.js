@@ -1,3 +1,5 @@
+import { enhanceSearchableSelect } from '../js/layout/elements/searchable-select.js';
+
 const byId = id => document.getElementById(id);
 const list = byId('investment-events');
 const state = byId('event-state');
@@ -464,8 +466,37 @@ function reviewForm(event, body, data, details) {
         ['', 'Selecione o investimento de destino'],
         ...(event.investment_options || []).map(item => [String(item.id), item.label]),
     ]);
+    destination.id = `${key}-destination-select`;
     destination.required = true;
-    destinationSection.append(field(`${key}-destination`, 'Investimento de destino', destination));
+    const destinationPicker = el('div', undefined, 'searchable-select investment-destination-searchable');
+    const destinationSearch = el('input');
+    destinationSearch.id = `${destination.id}_search`;
+    destinationSearch.className = 'form-control';
+    destinationSearch.type = 'text';
+    destinationSearch.setAttribute('role', 'combobox');
+    destinationSearch.setAttribute('aria-autocomplete', 'list');
+    destinationSearch.setAttribute('aria-expanded', 'false');
+    destinationSearch.setAttribute('aria-haspopup', 'listbox');
+    destinationSearch.setAttribute('aria-controls', `${destination.id}_results`);
+    destinationSearch.autocomplete = 'off';
+    destinationSearch.placeholder = 'Digite para buscar pelo nome do investimento';
+    destinationSearch.hidden = true;
+    const destinationResults = el('ul', undefined, 'searchable-select-results');
+    destinationResults.id = `${destination.id}_results`;
+    destinationResults.setAttribute('role', 'listbox');
+    destinationResults.setAttribute('aria-label', 'Investimento de destino');
+    destinationResults.dataset.emptyMessage = 'Nenhum investimento encontrado.';
+    destinationResults.hidden = true;
+    destinationSearch.addEventListener('input', () => {
+        if (destination.value) {
+            destination.value = '';
+            destination.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+    destinationPicker.append(destination, destinationSearch, destinationResults);
+    const destinationField = field(`${key}-destination`, 'Investimento de destino', destinationPicker);
+    destinationField.querySelector('label').htmlFor = destinationSearch.id;
+    destinationSection.append(destinationField);
     if (!(event.investment_options || []).length) {
         destinationSection.append(el('p', 'Cadastre primeiro o investimento em Investimentos para poder associar este evento.', 'reconciliation-help'));
     }
@@ -585,7 +616,6 @@ function reviewForm(event, body, data, details) {
         const transfer = kind === 'transfer';
         show(existingSection, action.value === 'link');
         show(destinationSection, applying && event.mapped === false);
-        destination.required = applying && event.mapped === false;
         show(classificationSection, applying && (event.source_kind || event.kind) === 'ambiguous');
         show(cashSection, (applying && !transfer) || (action.value === 'link' && event.cash_candidates.length > 0));
         const linkingIncomeCash = action.value === 'link' && event.kind === 'income'
@@ -702,7 +732,9 @@ function reviewForm(event, body, data, details) {
         } catch (error) { feedback(error.message, true); }
         finally { submitting = false; refresh(); }
     });
-    body.append(form); refresh();
+    body.append(form);
+    enhanceSearchableSelect(destination);
+    refresh();
 }
 function eventRow(event, data) {
     const details = el('details', undefined, 'reconciliation-event');

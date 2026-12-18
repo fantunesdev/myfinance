@@ -3,151 +3,134 @@
 {% load custom_filters %}
 {% load custom_tags %}
 
-{% block title %}
-    {% if delete %}
-        Excluir Investimento
-    {% else %}
-        Detalhar Investimento
-    {% endif %}
-{% endblock %}
+{% block title %}{% if delete %}Excluir Investimento{% else %}{{ instance.description }}{% endif %}{% endblock %}
 
 {% block styles %}
-    <link rel="stylesheet" href="{% static 'css/investments.css' %}">
+    <link rel="stylesheet" href="{% static 'css/investments.css' %}?v=detail-2">
 {% endblock %}
 
 {% block content %}
-    <div class="box box-primary">
+    <div class="box box-primary investment-detail-page">
         <form method="post">
-            <div class="box-title">
-                <h3>
-                    {% if delete %}
-                        Atenção! Você está prestes a excluir {{ instance.description }}. Esta operação é irreversível.
-                    {% else %}
-                        {{ instance.description }}
-                    {% endif %}
-                </h3>
-            </div>
-            <div class="box-body">
-                <div class="investment-actions">
-                    <a href="{% url 'investments_dashboard' %}" class="btn btn-primary">Voltar</a>
-                </div>
-                {% if instance.product_id %}<p>Produto: <a href="{% url 'detail_investment_product' instance.product_id %}">{{ instance.product }}</a>. O saldo consolidado e suas avaliações estão no produto.</p>{% endif %}
-                <p class="font-16">Ativo: <strong>{{ instance.asset }}</strong></p>
-                <p class="font-16">Broker: <strong>{{ instance.broker }}</strong></p>
-                <p class="font-16">Status: <strong>{{ instance.get_status_display }}</strong></p>
-                <p class="font-16">Data inicial: <strong>{{ instance.start_date|date:"d/m/Y" }}</strong></p>
-                {% if instance.due_date %}
-                    <p class="font-16">Vencimento: <strong>{{ instance.due_date|date:"d/m/Y" }}</strong></p>
-                {% endif %}
-                <p class="font-16">Valor atual: <strong>{{ position.value|to_reais }}</strong></p>
-                <p class="font-16">Fonte do saldo:
-                    <strong>{% if instance.valuation_policy_override %}{{ instance.get_valuation_policy_override_display }} (definida neste investimento){% else %}{{ valuation_metadata.source|default:'Sem avaliação disponível' }}{% endif %}</strong>
-                    {% if valuation_metadata.date %}· referência em {{ valuation_metadata.date }}{% endif %}
-                </p>
-                {% if valuation_metadata.status == 'valuation_missing' %}<p class="text-warning">Esta fonte foi selecionada, mas ainda não há avaliação registrada. O valor exibido segue o histórico interno.</p>{% endif %}
-                {% if instance.asset.asset_type == 'variable_income' or instance.asset.asset_type == 'crypto' %}
-                    <p class="font-16">Quantidade: <strong>{{ position.quantity|format_quantity }}</strong></p>
-                    <p class="font-16">Preço médio de compra:
-                        <strong>
-                            {% if average_purchase_price is None %}
-                                —
-                            {% elif average_purchase_price < 0.01 %}
-                                R$ {{ average_purchase_price|floatformat:"8g" }}
-                            {% else %}
-                                {{ average_purchase_price|to_reais }}
-                            {% endif %}
-                        </strong>
-                    </p>
-                {% endif %}
-
-                {% if instance.notes %}
-                    <p class="font-16">Anotações:</p>
-                    <div class="box-observation">
-                        {{ instance.notes|linebreaks }}
-                    </div>
-                {% endif %}
-
-                {% if not delete and default_wallet and instance.id != default_wallet.id %}
-                    <div class="investment-actions">
-                        <a href="{% url 'apply_investment_from_wallet' instance.id %}" class="btn btn-primary">Aplicar do caixa</a>
-                        <a href="{% url 'redeem_investment_to_wallet' instance.id %}" class="btn btn-info">Resgatar para caixa</a>
-                    </div>
-                {% endif %}
-
-                {% if not delete %}
-                    <section aria-labelledby="position-history-title">
-                        <h4 id="position-history-title">Evolução do valor da posição</h4>
-                        {% if position_history.dates %}
-                            {{ position_history|json_script:"investment-position-history" }}
-                            <div class="investment-position-chart">
-                                <canvas id="investment-position-chart" data-dashboard-url="{% url 'investments_dashboard' %}" role="img" aria-label="Gráfico de linha com a evolução do valor desta posição por data. Os lançamentos estão na tabela abaixo."></canvas>
-                            </div>
-                        {% else %}
-                            <p>Nenhuma movimentação registrada para mostrar a evolução.</p>
-                        {% endif %}
-                    </section>
-                {% endif %}
-
-                <table class="table" id="statement-table">
-                    <thead>
-                        <tr>
-                            <th>Data</th>
-                            <th>Vencimento</th>
-                            <th>Tipo</th>
-                            <th>Valor</th>
-                            <th>Anotações</th>
-                            <th>Ações</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for transaction in transactions %}
-                            <tr>
-                                <td>{{ transaction.date|date:"d/m/Y" }}</td>
-                                <td>{{ transaction.due_date|date:"d/m/Y"|default:"-" }}</td>
-                                <td>{{ transaction.get_type_display }}</td>
-                                <td>{{ transaction.amount|to_reais }}</td>
-                                <td>{{ transaction.notes }}</td>
-                                <td class="no-wrap actions-cell">
-                                    <div class="actions-cell-inner">
-                                        {% if default_wallet and instance.id == default_wallet.id and transaction.type == 'aporte' and not transaction.funded_transactions.exists %}
-                                            <a href="{% url 'apply_from_wallet_transaction' transaction.id %}" title="Aplicar a partir desta movimentação"><i class="fa-solid fa-arrow-right action-icon"></i></a>
-                                        {% endif %}
-                                        {% if default_wallet and instance.id != default_wallet.id and transaction.type == 'aporte' %}
-                                            <a href="{% url 'redeem_from_investment_transaction' transaction.id %}" title="Resgatar a partir desta movimentação"><i class="fa-solid fa-arrow-left action-icon"></i></a>
-                                        {% endif %}
-                                        <a href="{% url 'detail_investment_transaction' transaction.id %}"><i class="fa-solid fa-file-lines action-icon"></i></a>
-                                        <a href="{% url 'update_investment_transaction' transaction.id %}"><i class="fa-solid fa-pen-to-square action-icon"></i></a>
-                                        <a href="{% url 'delete_investment_transaction' transaction.id %}"><i class="fa-solid fa-trash action-icon"></i></a>
-                                    </div>
-                                </td>
-                            </tr>
-                        {% empty %}
-                            <tr>
-                                <td colspan="6" style="text-align: center; padding: 20px;">Nenhuma movimentação registrada ainda</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-
+            <header class="box-header investment-detail-header">
                 {% if delete %}
-                    <div class="btn-danger">
+                    <h3>Atenção! Você está prestes a excluir {{ instance.description }}. Esta operação é irreversível.</h3>
+                {% else %}
+                    <div>
+                        <a href="{% url 'investments_dashboard' %}" class="investment-detail-back">← Carteira</a>
+                        <h2>{{ instance.description }}</h2>
+                        {% if instance.product_id %}<a href="{% url 'detail_investment_product' instance.product_id %}" class="investment-detail-product-link">{{ instance.product }} · ver produto consolidado</a>{% endif %}
+                    </div>
+                {% endif %}
+            </header>
+            <div class="box-body investment-detail-body">
+                {% if delete %}
+                    <div class="btn-danger investment-delete-confirmation">
                         <p>
                             {% csrf_token %}
                             {{ exclusion_form }}
                             Sim, desejo excluir e estou ciente de que esta operação é irreversível.
                         </p>
                     </div>
+                {% else %}
+                    <section class="investment-detail-overview" aria-label="Resumo do investimento">
+                        <div class="investment-detail-value-card">
+                            <span>Valor atual</span>
+                            <strong>{{ position.value|to_reais }}</strong>
+                            <small>Fonte: {% if instance.valuation_policy_override %}{{ instance.get_valuation_policy_override_display }} (definida neste investimento){% else %}{{ valuation_metadata.source|default:'Sem avaliação disponível' }}{% endif %}{% if valuation_metadata.date %} · referência em {{ valuation_metadata.date }}{% endif %}</small>
+                        </div>
+                        <div class="investment-detail-facts">
+                            <div><span>Ativo</span><strong>{{ instance.asset }}</strong></div>
+                            <div><span>Instituição</span><strong>{{ instance.broker }}</strong></div>
+                            <div><span>Status</span><strong class="investment-detail-status" data-status="{{ instance.status }}">{{ instance.get_status_display }}</strong></div>
+                            <div><span>Data inicial</span><strong>{{ instance.start_date|date:'d/m/Y' }}</strong></div>
+                            {% if instance.due_date %}<div><span>Vencimento</span><strong>{{ instance.due_date|date:'d/m/Y' }}</strong></div>{% endif %}
+                            {% if instance.asset.asset_type == 'variable_income' or instance.asset.asset_type == 'crypto' %}
+                                <div><span>Quantidade</span><strong>{{ position.quantity|format_quantity }}</strong></div>
+                                <div><span>Preço médio</span><strong>{% if average_purchase_price is None %}—{% elif average_purchase_price < 0.01 %}R$ {{ average_purchase_price|floatformat:'8g' }}{% else %}{{ average_purchase_price|to_reais }}{% endif %}</strong></div>
+                            {% endif %}
+                        </div>
+                    </section>
+
+                    {% if valuation_metadata.status == 'valuation_missing' %}
+                        <p class="investment-detail-warning" role="status">Esta fonte foi selecionada, mas ainda não há avaliação registrada. O valor exibido segue o histórico interno.</p>
+                    {% endif %}
+
+                    {% if instance.notes %}
+                        <details class="investment-detail-notes">
+                            <summary><span><strong>Anotações do investimento</strong><small>Abra para consultar os detalhes registrados</small></span><span class="investment-detail-notes-icon" aria-hidden="true">⌄</span></summary>
+                            <div class="investment-detail-notes-content">{{ instance.notes|linebreaks }}</div>
+                        </details>
+                    {% endif %}
+
+                    {% if default_wallet and instance.id != default_wallet.id %}
+                        <nav class="investment-detail-actions" aria-label="Ações do investimento">
+                            <a href="{% url 'apply_investment_from_wallet' instance.id %}" class="btn btn-primary">Aplicar do caixa</a>
+                            <a href="{% url 'redeem_investment_to_wallet' instance.id %}" class="btn btn-info">Resgatar para caixa</a>
+                        </nav>
+                    {% endif %}
+
+                    <section class="investment-detail-panel" aria-labelledby="position-history-title">
+                        <div class="investment-detail-section-heading">
+                            <div>
+                                <h3 id="position-history-title">Evolução do valor da posição</h3>
+                                <p>Valores registrados para este lote ao longo do tempo.</p>
+                            </div>
+                        </div>
+                        {% if position_history.dates %}
+                            {{ position_history|json_script:"investment-position-history" }}
+                            <div class="investment-position-chart">
+                                <canvas id="investment-position-chart" data-dashboard-url="{% url 'investments_dashboard' %}" role="img" aria-label="Gráfico de linha com a evolução do valor desta posição por data. Os lançamentos estão na tabela abaixo."></canvas>
+                            </div>
+                        {% else %}<p class="investment-detail-empty">Nenhuma movimentação registrada para mostrar a evolução.</p>{% endif %}
+                    </section>
+
+                    <section class="investment-detail-panel investment-detail-transactions" aria-labelledby="investment-transactions-title">
+                        <div class="investment-detail-section-heading">
+                            <div>
+                                <h3 id="investment-transactions-title">Movimentações</h3>
+                                <p>Aplicações, resgates, rendimentos e avaliações deste investimento.</p>
+                            </div>
+                            <span class="investment-detail-count">{{ transactions|length }} registro{{ transactions|length|pluralize:'s' }}</span>
+                        </div>
+                        <div class="investment-detail-table-wrap">
+                            <table class="table investment-detail-table" id="statement-table">
+                                <thead><tr><th>Data</th><th>Vencimento</th><th>Tipo</th><th>Valor</th><th>Anotações</th><th>Ações</th></tr></thead>
+                                <tbody>
+                                    {% for transaction in transactions %}
+                                        <tr>
+                                            <td class="investment-detail-date">{{ transaction.date|date:'d/m/Y' }}</td>
+                                            <td class="investment-detail-date">{{ transaction.due_date|date:'d/m/Y'|default:'—' }}</td>
+                                            <td>{{ transaction.get_type_display }}</td>
+                                            <td class="investment-detail-amount">{{ transaction.amount|to_reais }}</td>
+                                            <td class="investment-detail-transaction-notes">{{ transaction.notes|default:'—' }}</td>
+                                            <td class="no-wrap actions-cell">
+                                                <div class="actions-cell-inner">
+                                                    {% if default_wallet and instance.id == default_wallet.id and transaction.type == 'aporte' and not transaction.funded_transactions.exists %}<a href="{% url 'apply_from_wallet_transaction' transaction.id %}" title="Aplicar a partir desta movimentação"><i class="fa-solid fa-arrow-right action-icon"></i></a>{% endif %}
+                                                    {% if default_wallet and instance.id != default_wallet.id and transaction.type == 'aporte' %}<a href="{% url 'redeem_from_investment_transaction' transaction.id %}" title="Resgatar a partir desta movimentação"><i class="fa-solid fa-arrow-left action-icon"></i></a>{% endif %}
+                                                    <a href="{% url 'detail_investment_transaction' transaction.id %}" title="Ver movimentação"><i class="fa-solid fa-file-lines action-icon"></i></a>
+                                                    <a href="{% url 'update_investment_transaction' transaction.id %}" title="Editar movimentação"><i class="fa-solid fa-pen-to-square action-icon"></i></a>
+                                                    <a href="{% url 'delete_investment_transaction' transaction.id %}" title="Excluir movimentação"><i class="fa-solid fa-trash action-icon"></i></a>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% empty %}<tr><td colspan="6" class="investment-detail-empty">Nenhuma movimentação registrada ainda.</td></tr>{% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
                 {% endif %}
             </div>
-            <div class="box-footer">
-                <a href="{{ request.META.HTTP_REFERER }}"><input type="button" value="Voltar" class="btn btn-primary"></a>
+            <footer class="box-footer investment-detail-footer">
                 {% if delete %}
+                    <a href="{% url 'detail_investment' instance.id %}" class="btn btn-default">Cancelar</a>
                     {% csrf_token %}
                     <input type="submit" value="Excluir" class="btn btn-danger">
                 {% else %}
-                    <a href="{% url 'update_investment' instance.id %}" class="btn btn-primary">Editar</a>
+                    <a href="{% url 'investments_dashboard' %}" class="btn btn-default">Voltar à carteira</a>
+                    <a href="{% url 'update_investment' instance.id %}" class="btn btn-primary">Editar investimento</a>
                 {% endif %}
-            </div>
+            </footer>
         </form>
     </div>
 {% endblock content %}
