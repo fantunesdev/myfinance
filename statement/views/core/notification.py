@@ -1,3 +1,9 @@
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponseNotAllowed
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.utils.decorators import method_decorator
+
 from statement.forms.core.notification import NotificationForm
 from statement.models import Notification
 from statement.services.core.notification import NotificationService
@@ -26,9 +32,21 @@ class NotificationView(BaseView):
         'update': True,
     }
     # Cabeçalhos das colunas para a listagem (correspondem aos campos do modelo Notification)
-    column_names = ['Usuário', 'Aplicação', 'Título', 'Mensagem', 'Cartão', 'Usada', 'Criado em']
+    column_names = ['Usuário', 'Aplicação', 'Título', 'Mensagem', 'Cartão', 'Usada', 'Leitura', 'Prioridade', 'Criado em']
     # Campos a exibir na listagem (na mesma ordem dos cabeçalhos) — excluir `id`
-    list_fields = ['user', 'app', 'title', 'message', 'card', 'is_used', 'created_at']
+    list_fields = ['user', 'app', 'title', 'message', 'card', 'is_used', 'read_label', 'severity_label', 'created_at']
+
+    @method_decorator(login_required)
+    def mark_read(self, request, id):
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        notification = get_object_or_404(Notification, pk=id, user=request.user)
+        if notification.app != 'investments':
+            return redirect('get_all_notification')
+        if not notification.is_read:
+            notification.is_read = True
+            notification.save(update_fields=['is_read'])
+        return redirect(reverse('get_all_notification'))
 
     def _add_context_on_templatetags(self, request, instance):
         """

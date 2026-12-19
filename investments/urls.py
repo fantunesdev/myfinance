@@ -9,6 +9,7 @@ from investments.views.investment import InvestmentView
 from investments.views.transaction import InvestmentTransactionView
 from investments.views.product import product_detail
 from investments.views.operation import InvestmentOperationHistoryView
+from investments.views.reminders import investment_reminder_settings
 
 asset_view = AssetView()
 broker_view = BrokerView()
@@ -18,6 +19,7 @@ investment_view = InvestmentView()
 transaction_view = InvestmentTransactionView()
 
 urlpatterns = [
+    path('avisos-vencimento/', investment_reminder_settings, name='investment_reminder_settings'),
     path('operacoes/', operation_history_view.history, name='investment_operation_history'),
     path('conciliacao/',event_views.event_page,name='investment_events'),
     path('conciliacao/eventos/',event_views.event_list,name='investment_event_list'),

@@ -149,6 +149,7 @@ def apply_plan(user, plan, *, dry_run=True):
                 facts = ext.facts
                 if facts.get('status') != 'ACTIVE' or facts.get('currencyCode') != 'BRL':
                     raise ValidationError('Abertura de lote sem posição ativa em reais.')
+                purchase_date = date.fromisoformat((facts.get('purchaseDate') or str(when))[:10])
                 asset, _ = Asset.objects.get_or_create(
                     user=user,
                     description=str(facts['name']),
@@ -159,8 +160,8 @@ def apply_plan(user, plan, *, dry_run=True):
                     user=user,
                     broker=broker,
                     asset=asset,
-                    description=f'{facts["name"]} · {(facts.get("purchaseDate") or str(when))[:10]}',
-                    start_date=date.fromisoformat((facts.get('purchaseDate') or str(when))[:10]),
+                    description=str(facts['name']).strip(),
+                    start_date=purchase_date,
                     due_date=date.fromisoformat(facts['dueDate'][:10]) if facts.get('dueDate') else None,
                     notes=f'{plan["batch_key"]}: lote recebido da fonte {ext.external_id}. Avaliação não equivale a aporte; histórico de compra continua sujeito à conciliação.',
                 )

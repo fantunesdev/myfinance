@@ -73,6 +73,8 @@
                     <tbody>
                         {% for instance in instances %}
                             <tr
+                                {% if instance.severity == 'urgent' %}class="notification-urgent" data-notification-severity="urgent"{% endif %}
+                                {% if instance.app == 'investments' %}data-notification-read="{{ instance.is_read|yesno:'true,false' }}"{% endif %}
                                 {% if actions_list.detail %} data-detail-url="{% url urls.detail instance.id %}" {% endif %}
                                 {% if 'user' in fields %}
                                     {% if instance.user %} data-dup-user="{{ instance.user.id }}" {% else %} data-dup-user="" {% endif %}
@@ -97,6 +99,12 @@
                                 {% endfor %}
                                 <td class="no-wrap actions-cell">
                                     <div class="actions-cell-inner">
+                                        {% if instance.app == 'investments' and not instance.is_read %}
+                                            <form method="post" action="{% url 'mark_notification_read' instance.id %}">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-info notification-read-button">Confirmar leitura</button>
+                                            </form>
+                                        {% endif %}
                                         {% if actions_list.detail %}<a href="{% url urls.detail instance.id %}"><i class="fa-solid fa-file-lines action-icon"></i></a>{% endif %}
                                         {% if actions_list.update %}<a href="{% url urls.update instance.id %}"><i class="fa-solid fa-pen-to-square action-icon"></i></a>{% endif %}
                                         {% if actions_list.delete %}<a href="{% url urls.delete instance.id %}"><i class="fa-solid fa-trash action-icon"></i></a>{% endif %}

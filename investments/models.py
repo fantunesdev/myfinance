@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from login.models import User
 
@@ -242,6 +242,39 @@ class Investment(models.Model):
 
     def __str__(self):
         return self.description
+
+
+class InvestmentReminderPreference(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='investment_reminder_preference')
+    days_before = models.PositiveSmallIntegerField(
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(365)],
+    )
+    enabled = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f'{self.user}: avisar {self.days_before} dias antes'
+
+
+class InvestmentReminderDispatch(models.Model):
+    PHASE_CHOICES = (('upcoming', 'Vencimento próximo'), ('overdue', 'Vencimento ocorrido'))
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='investment_reminder_dispatches')
+    investment = models.ForeignKey(Investment, on_delete=models.CASCADE, related_name='reminder_dispatches')
+    notification = models.OneToOneField(
+        'statement.Notification', on_delete=models.CASCADE, related_name='investment_reminder_dispatch'
+    )
+    due_date = models.DateField()
+    phase = models.CharField(max_length=12, choices=PHASE_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=('investment', 'due_date', 'phase'), name='unique_investment_reminder_per_due_phase'
+        )]
+
+    def __str__(self):
+        return f'{self.investment} · {self.get_phase_display()} · {self.due_date:%d/%m/%Y}'
 
     @property
     def accepts_pluggy_value(self):

@@ -7,7 +7,7 @@
     Perfil
 {% endblock title %}
 
-{% block styles %}<link rel="stylesheet" href="{% static 'css/profile.css' %}?v=8">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'css/profile.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/notification-list.css' %}">{% endblock %}
 {% block content %}
 <div class="profile-shell">
 <article class="box box-primary" id="minha-conta">
@@ -490,11 +490,17 @@
                 </thead>
                 <tbody>
                     {% for n in recent_notifications %}
-                    <tr>
+                    <tr {% if n.severity == 'urgent' %}class="notification-urgent"{% endif %}>
                         <td>{{ n.title }}</td>
                         <td>{{ n.message|truncatechars:80 }}</td>
                         <td>{{ n.created_at|date:"d/m/Y H:i" }}</td>
                         <td>
+                            {% if n.app == 'investments' and not n.is_read %}
+                                <form method="post" action="{% url 'mark_notification_read' n.id %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-info notification-read-button">Confirmar leitura</button>
+                                </form>
+                            {% endif %}
                             {% if request.user.is_staff %}
                                 <a data-profile-modal href="{% url 'update_notification' n.id %}">
 <i class="fa-solid fa-pen-to-square action-icon">

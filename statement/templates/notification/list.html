@@ -13,6 +13,10 @@
     </div>
 {% endblock %}
 
+{% block styles %}
+    <link rel="stylesheet" href="{% static 'css/notification-list.css' %}?v=1">
+{% endblock %}
+
 {% block content %}
     <div class="left-link-block">
         {% if request.GET.next == 'import' %}

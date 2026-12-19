@@ -1,0 +1,17 @@
+.notification-urgent {
+    background: #3a171b !important;
+    color: #ffe2e5;
+    box-shadow: inset 4px 0 #d44754;
+}
+
+.notification-urgent:hover {
+    background: #4a1c21 !important;
+}
+
+.notification-read-button {
+    white-space: nowrap;
+}
+
+[data-notification-read="false"] td {
+    font-weight: 600;
+}

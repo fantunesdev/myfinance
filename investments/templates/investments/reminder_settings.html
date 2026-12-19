@@ -1,0 +1,28 @@
+{% extends 'index.html' %}
+
+{% block title %}Avisos de vencimento{% endblock %}
+
+{% block content %}
+<div class="box box-primary box-max-width-800 v-center-div">
+    <div class="box-header"><h3 class="box-title">Avisos de vencimento</h3></div>
+    <div class="box-body">
+        <p>Receba um aviso antes do vencimento e outro quando o investimento vencer.</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            <div class="form-group">
+                {{ form.enabled }} {{ form.enabled.label_tag }}
+                {{ form.enabled.errors }}
+            </div>
+            <div class="form-group">
+                {{ form.days_before.label_tag }}
+                {{ form.days_before }}
+                <small>{{ form.days_before.help_text }}</small>
+                {{ form.days_before.errors }}
+            </div>
+            <button type="submit" class="btn btn-primary">Salvar preferências</button>
+            <a href="{% url 'investments_dashboard' %}" class="btn btn-default">Voltar aos investimentos</a>
+        </form>
+    </div>
+</div>
+{% endblock %}
