@@ -31,3 +31,11 @@ class SubcategoryView(BaseView):
         'get_all': False,
         'update': True,
     }
+
+    def _set_form(self, request, instance):
+        form = super()._set_form(request, instance)
+        if self._context == 'create' and request.method != 'POST':
+            category_id = request.GET.get('category')
+            if category_id and category_id.isdecimal():
+                form.initial['category'] = category_id
+        return form

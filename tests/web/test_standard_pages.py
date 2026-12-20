@@ -2,7 +2,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 
-from statement.models import Bank, Device, Flag, Loan, LoanEntry, Notification, NotificationTitle
+from statement.models import Bank, Category, Device, Flag, Loan, LoanEntry, Notification, NotificationTitle
 
 
 @pytest.mark.parametrize(
@@ -60,6 +60,15 @@ def test_invalid_reference_data_shows_form_errors(authenticated_web):
     assert response.status_code == 200
     assert 'description' in response.context['form'].errors
     assert not Bank.objects.exists()
+
+
+def test_subcategory_create_from_category_detail_preselects_category(authenticated_web):
+    category = Category.objects.create(description='Casa', type='saida')
+    response = authenticated_web.client.get(
+        f"{reverse('create_subcategory')}?category={category.pk}"
+    )
+    assert response.status_code == 200
+    assert response.context['form']['category'].value() == category.pk
 
 
 @pytest.mark.parametrize('operation', ['create', 'update', 'delete'])

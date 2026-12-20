@@ -28,7 +28,7 @@
 
                 <h4>Subcategorias</h4>
                 <div class="mb-25">
-                    <a href="{% url 'create_subcategory' %}"><input type="button" value="Cadastrar" class="btn btn-primary"></a>
+                    <a href="{% url 'create_subcategory' %}?category={{ instance.id }}"><input type="button" value="Cadastrar" class="btn btn-primary"></a>
                     <a href="{% url 'get_all_subcategory' %}"><input type="button" value="Ver todas" class="btn btn-primary"></a>
                 </div>
                 <table class="table">
