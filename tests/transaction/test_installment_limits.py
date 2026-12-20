@@ -89,6 +89,46 @@ def test_wallet_receives_exact_total_and_metadata_edit_preserves_residue(ledger,
     ] == Decimal('100.00')
 
 
+def test_reducing_plan_to_one_keeps_one_installment(ledger, entry):
+    from types import SimpleNamespace
+
+    first = entry(value=90, installments_number=3)
+    plan = InstallmentService.create(None, user=ledger.user, transaction=first)
+    row = plan.transaction_set.order_by('paid').first()
+    data = model_to_dict(row)
+    data.update(installments_number=1, reorder_posted_dates='False')
+    form = InstallmentForm(ledger.user, data, instance=row)
+    assert form.is_valid(), form.errors
+
+    InstallmentService.update_installment_plan(SimpleNamespace(user=ledger.user), form, plan.transaction_set.order_by('paid'))
+
+    rows = list(plan.transaction_set.order_by('paid'))
+    assert len(rows) == 1
+    assert rows[0].paid == 1
+    assert rows[0].installments_number == 1
+
+
+def test_reducing_plan_to_zero_converts_it_to_one_purchase(ledger, entry):
+    from types import SimpleNamespace
+
+    first = entry(value=90, installments_number=3)
+    plan = InstallmentService.create(None, user=ledger.user, transaction=first)
+    row = plan.transaction_set.order_by('paid').first()
+    data = model_to_dict(row)
+    data.update(installments_number=0, reorder_posted_dates='False')
+    form = InstallmentForm(ledger.user, data, instance=row)
+    assert form.is_valid(), form.errors
+
+    InstallmentService.update_installment_plan(SimpleNamespace(user=ledger.user), form, plan.transaction_set.order_by('paid'))
+
+    row.refresh_from_db()
+    assert row.value == 90
+    assert row.installment_id is None
+    assert row.installments_number == 0
+    assert row.paid == 0
+    assert not plan.transaction_set.exists()
+
+
 def test_api_retry_of_total_plan_does_not_duplicate_residue(ledger):
     payload = {
         'description': 'Plano 1/3',

@@ -209,6 +209,33 @@ class InstallmentService(BaseService):
             return cls._update_received_plan(request, form, transactions)
         transactions_number = transactions.first().installments_number
         form_number = form.cleaned_data['installments_number']
+        if form_number == 0:
+            rows = list(transactions.order_by('paid', 'pk'))
+            first = rows[0]
+            # Zero means convert the plan back to one purchase, preserving its total.
+            total_value = sum((Decimal(str(row.value)) for row in rows), Decimal('0'))
+            converted_form = copy.copy(form)
+            converted_form.data = form.data.copy()
+            converted_form.cleaned_data = form.cleaned_data.copy()
+            converted_form.data['value'] = total_value
+            converted_form.cleaned_data['value'] = total_value
+            converted_form.data['installments_number'] = 0
+            converted_form.cleaned_data['installments_number'] = 0
+            converted_form.data['installment'] = ''
+            converted_form.cleaned_data['installment'] = None
+            plan = first.installment_id
+            first.installment = None
+            first.paid = 0
+            first.installments_number = 0
+            for row in rows[1:]:
+                cls._remove_installments(form, [row])
+            cls._update_transactions(request, converted_form, [first])
+            first.paid = 0
+            first.installment = None
+            first.save(update_fields=['paid', 'installment'])
+            if plan:
+                Installment.objects.filter(pk=plan).delete()
+            return
         if form_number != transactions_number:
             validate_installment_count(form_number)
 
