@@ -243,6 +243,38 @@ class Investment(models.Model):
     def __str__(self):
         return self.description
 
+    @property
+    def accepts_pluggy_value(self):
+        return self.valuation_policy == 'pluggy'
+
+    @property
+    def valuation_policy(self):
+        # Group assessments remain authoritative for every lot in that product.
+        if self.product_id:
+            return self.product.valuation_policy
+        if self.valuation_policy_override:
+            return self.valuation_policy_override
+        from bank_sync.models import ExternalInvestment
+        connection_policy = ExternalInvestment.objects.filter(investment=self).values_list(
+            'connection__valuation_policy', flat=True
+        ).first()
+        return connection_policy or self.asset.default_valuation_policy
+
+    def clean(self):
+        super().clean()
+        if self.product_id and (self.product.user_id != self.user_id
+                or self.product.broker_id != self.broker_id
+                or self.product.asset_type != self.asset.asset_type
+                or self.default_wallet_for_id):
+            raise ValidationError('O lote deve corresponder ao proprietário, intermediário e categoria do produto.')
+
+    @property
+    def status_label(self):
+        return self.get_status_display()
+
+    class Meta:
+        ordering = ['asset__asset_type', 'description']
+
 
 class InvestmentReminderPreference(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='investment_reminder_preference')
@@ -275,38 +307,6 @@ class InvestmentReminderDispatch(models.Model):
 
     def __str__(self):
         return f'{self.investment} · {self.get_phase_display()} · {self.due_date:%d/%m/%Y}'
-
-    @property
-    def accepts_pluggy_value(self):
-        return self.valuation_policy == 'pluggy'
-
-    @property
-    def valuation_policy(self):
-        # Group assessments remain authoritative for every lot in that product.
-        if self.product_id:
-            return self.product.valuation_policy
-        if self.valuation_policy_override:
-            return self.valuation_policy_override
-        from bank_sync.models import ExternalInvestment
-        connection_policy = ExternalInvestment.objects.filter(investment=self).values_list(
-            'connection__valuation_policy', flat=True
-        ).first()
-        return connection_policy or self.asset.default_valuation_policy
-
-    def clean(self):
-        super().clean()
-        if self.product_id and (self.product.user_id != self.user_id
-                or self.product.broker_id != self.broker_id
-                or self.product.asset_type != self.asset.asset_type
-                or self.default_wallet_for_id):
-            raise ValidationError('O lote deve corresponder ao proprietário, intermediário e categoria do produto.')
-
-    @property
-    def status_label(self):
-        return self.get_status_display()
-
-    class Meta:
-        ordering = ['asset__asset_type', 'description']
 
 
 class InvestmentTransaction(models.Model):
