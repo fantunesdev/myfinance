@@ -9,6 +9,9 @@
                     <a onclick="toggleBox('search')" data-menu-target="search" aria-controls="search" aria-expanded="false" class="btn-search"><i class="fa-solid fa-magnifying-glass"></i></a>
                 </li>
                 <li>
+                    <button type="button" id="calculator-open" class="header-icon-button" aria-label="Abrir calculadora" title="Calculadora"><i class="fa-solid fa-calculator"></i></button>
+                </li>
+                <li>
                     <a href="{% url 'get_profile' %}"><i class="fa-solid fa-user-gear"></i></a>
                 </li>
                 {% if request.user.is_staff %}
@@ -81,6 +84,34 @@
             </section>
             {% comment %} FIM PROFILE {% endcomment %}
         </header>
+        <section id="calculator-modal" class="calculator-modal" role="dialog" aria-modal="false" aria-labelledby="calculator-title" hidden>
+            <div class="calculator-titlebar" id="calculator-drag-handle">
+                <h2 id="calculator-title"><i class="fa-solid fa-calculator" aria-hidden="true"></i> Calculadora</h2>
+                <button type="button" id="calculator-close" aria-label="Fechar calculadora" title="Fechar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="calculator-content">
+                <label class="calculator-label" for="calculator-expression">Expressão</label>
+                <input id="calculator-expression" class="calculator-expression" type="text" inputmode="decimal" autocomplete="off" aria-describedby="calculator-result">
+                <div id="calculator-result" class="calculator-result" aria-live="polite">0</div>
+                <div class="calculator-actions">
+                    <button type="button" data-calculator-send="result">Usar resultado</button>
+                    <button type="button" data-calculator-send="full">Usar conta completa</button>
+                </div>
+                <div class="calculator-keypad" aria-label="Teclado da calculadora">
+                    <button type="button" data-calc-key="7">7</button><button type="button" data-calc-key="8">8</button><button type="button" data-calc-key="9">9</button><button type="button" class="calculator-operator" data-calc-key="/">÷</button>
+                    <button type="button" data-calc-key="4">4</button><button type="button" data-calc-key="5">5</button><button type="button" data-calc-key="6">6</button><button type="button" class="calculator-operator" data-calc-key="*">×</button>
+                    <button type="button" data-calc-key="1">1</button><button type="button" data-calc-key="2">2</button><button type="button" data-calc-key="3">3</button><button type="button" class="calculator-operator" data-calc-key="-">−</button>
+                    <button type="button" data-calc-key="0">0</button><button type="button" data-calc-key=",">,</button><button type="button" data-calc-key="(">(</button><button type="button" class="calculator-operator" data-calc-key="+">+</button>
+                    <button type="button" data-calc-key=")">)</button><button type="button" data-calc-key="%">%</button><button type="button" data-calc-action="backspace" aria-label="Apagar último caractere">⌫</button><button type="button" class="calculator-equals" data-calc-action="calculate">=</button>
+                </div>
+                <details class="calculator-memory">
+                    <summary>Memória da sessão <span id="calculator-history-count">(0)</span></summary>
+                    <div id="calculator-history" class="calculator-history"></div>
+                    <button type="button" id="calculator-clear-history" class="calculator-clear-history">Apagar memória</button>
+                </details>
+            </div>
+        </section>
+        <button type="button" id="calculator-targeting" class="calculator-targeting" hidden>Selecione um campo da tela · Esc cancela</button>
         {% comment %} FIM BARRA SUPERIOR {% endcomment %}
         {% if current_year and current_month %}
         <script>
