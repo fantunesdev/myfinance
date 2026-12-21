@@ -24,7 +24,7 @@ def dashboard_payload(user, revision):
     }
     broker_values = dict(dashboard['by_broker'])
     payload = {
-        'schema_version': 2,
+        'schema_version': 3,
         'user_id': user.pk,
         'revision': revision,
         'generated_at': timezone.now().isoformat(),
@@ -46,6 +46,7 @@ def dashboard_payload(user, revision):
                 'asset': position['asset'].description,
                 'asset_type': position['asset_type'],
                 'asset_type_label': position['asset_type_label'],
+                'status': position['investment'].status,
                 'broker': str(position['broker']),
                 'quantity': str(position['quantity']),
                 'value': str(position['value']),

@@ -20,13 +20,13 @@ class Element {
     getContext() { return { canvas: this }; }
     closest() { return null; }
 }
-const snapshot = revision => ({ schema_version: 2, user_id: 1, revision, has_default_wallet: true,
+const snapshot = revision => ({ schema_version: 3, user_id: 1, revision, has_default_wallet: true,
     totals: { total: '2000', net_income: '-10', available_to_invest: '100' },
     positions: [
         ['CDB', 'fixed_income', '1000'], ['Ação', 'variable_income', '400'],
         ['Encerrado', 'fixed_income', '0'], ['Caixa', 'currency', '100'],
         ['Bitcoin', 'crypto', '200'], ['Ethereum', 'crypto', '300'],
-    ].map(([label, asset_type, value], i) => ({ id: i + 1, label, asset_id: i + 1, asset: label, asset_type, value, quantity: '1', average_purchase_price: asset_type === 'variable_income' ? '21.82' : asset_type === 'crypto' ? '25000.25' : null, broker: label === 'Ethereum' ? 'Outro broker' : 'Broker', asset_type_label: asset_type, url: `/investimentos/${i + 1}/` })),
+    ].map(([label, asset_type, value], i) => ({ id: i + 1, label, asset_id: i + 1, asset: label, asset_type, status: label === 'Encerrado' ? 'closed' : 'active', value, quantity: '1', average_purchase_price: asset_type === 'variable_income' ? '21.82' : asset_type === 'crypto' ? '25000.25' : null, broker: label === 'Ethereum' ? 'Outro broker' : 'Broker', asset_type_label: asset_type, url: `/investimentos/${i + 1}/` })),
     brokers: [{ label: 'Ativo', value: '2000' }, { label: 'Inativo', value: '0' }],
     progression_datasets: [{ label: 'Patrimônio', color: 'rgba(139, 0, 0, 1)', names: ['2026-01-01'], values: [1500] }],
     interest_datasets: [{ label: 'Resultado', color: 'rgba(139, 0, 0, 1)', names: ['2026-01-01'], values: [-10] }],

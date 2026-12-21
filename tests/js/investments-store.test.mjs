@@ -8,7 +8,7 @@ function storage() {
     const values = new Map();
     return { values, getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
 }
-const payload = (revision = 'a', user_id = 1) => ({ schema_version: 2, user_id, revision,
+const payload = (revision = 'a', user_id = 1) => ({ schema_version: 3, user_id, revision,
     totals: { total: '100', net_income: '10', available_to_invest: '0' },
     positions: [], brokers: [], progression_datasets: [], interest_datasets: [], has_default_wallet: true });
 function response(data, status = 200, etag = '"a"') {
@@ -92,12 +92,12 @@ test('failed update preserves last good data; unauthorized response clears user 
     status = 403;
     await assert.rejects(store.load({ force: true }), error => error.auth === true);
     assert.equal(store.peek(), null);
-    assert.equal(disk.getItem('myfinance:investments:v2:1:data'), null);
+    assert.equal(disk.getItem('myfinance:investments:v3:1:data'), null);
 });
 
 test('corrupt, foreign-user and unavailable storage all recover via API', async () => {
     for (const invalid of ['{bad', JSON.stringify({ data: payload('a', 2), expiresAt: Infinity }), JSON.stringify({ data: { ...payload(), positions: [null] } })]) {
-        const disk = storage(); disk.setItem('myfinance:investments:v2:1:data', invalid);
+        const disk = storage(); disk.setItem('myfinance:investments:v3:1:data', invalid);
         let calls = 0;
         const store = createInvestmentStore({ userId: 1, storage: disk, fetcher: async () => { calls++; return response(payload()); } });
         await store.load(); assert.equal(calls, 1);
@@ -111,7 +111,7 @@ test('mutation marker received on another page invalidates only old snapshot', a
     const disk = storage(); let time = 100;
     const store = createInvestmentStore({ userId: 1, storage: disk, now: () => time, fetcher: async () => response(payload()) });
     await store.load();
-    disk.setItem('myfinance:investments:v2:1:changed', JSON.stringify({ at: ++time, revision: null }));
+    disk.setItem('myfinance:investments:v3:1:changed', JSON.stringify({ at: ++time, revision: null }));
     assert.equal(store.isFresh(), false);
     await store.load(); assert.equal(store.isFresh(), true);
 });
@@ -129,11 +129,11 @@ test('a cached snapshot without average prices is fetched again without its old 
     const disk = storage();
     const position = { id: 21, label: 'Ação', asset_id: 11, asset: 'Ação', asset_type: 'variable_income', asset_type_label: 'Renda variável',
         broker: 'Broker', url: '/investimentos/investimentos/21/', quantity: '370', value: '10000' };
-    disk.setItem('myfinance:investments:v2:1:data', JSON.stringify({
+    disk.setItem('myfinance:investments:v3:1:data', JSON.stringify({
         data: { ...payload(), positions: [position] }, etag: 'old-etag',
         fetchedAt: Date.now(), expiresAt: Date.now() + MAX_AGE,
     }));
-    disk.setItem('myfinance:investments:v2:1:state', JSON.stringify({ assetType: 'crypto', showAllPositions: true }));
+    disk.setItem('myfinance:investments:v3:1:state', JSON.stringify({ assetType: 'crypto', showAllPositions: true }));
     let calls = 0;
     const store = createInvestmentStore({ userId: 1, storage: disk, fetcher: async (url, options) => {
         calls++;

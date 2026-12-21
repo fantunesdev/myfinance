@@ -47,12 +47,13 @@ export function validPayload(data, userId) {
     const series = value => Array.isArray(value) && value.every(item => item && typeof item.label === 'string'
         && typeof item.color === 'string' && Array.isArray(item.names) && Array.isArray(item.values)
         && item.names.length === item.values.length && item.values.every(numeric));
-    return data?.schema_version === 2 && String(data.user_id) === String(userId)
+    return data?.schema_version === 3 && String(data.user_id) === String(userId)
         && ['total', 'net_income', 'available_to_invest'].every(key => numeric(data.totals?.[key]))
         && Array.isArray(data.positions) && data.positions.every(item => item && Number.isInteger(item.id)
             && typeof item.label === 'string' && typeof item.asset_type === 'string'
             && Number.isInteger(item.asset_id) && typeof item.asset === 'string'
             && typeof item.asset_type_label === 'string' && typeof item.broker === 'string'
+            && ['active', 'closed'].includes(item.status)
             && typeof item.url === 'string' && item.url.startsWith('/') && !item.url.startsWith('//')
             && numeric(item.value) && numeric(item.quantity)
             && (item.average_purchase_price === null || numeric(item.average_purchase_price)))
@@ -61,7 +62,7 @@ export function validPayload(data, userId) {
 }
 
 export function createInvestmentStore({ userId, apiUrl, storage, fetcher = (...args) => fetch(...args), now = Date.now }) {
-    const prefix = `myfinance:investments:v2:${userId}:`;
+    const prefix = `myfinance:investments:v3:${userId}:`;
     const read = key => { try { return JSON.parse(storage?.getItem(prefix + key) || 'null'); } catch { return null; } };
     const write = (key, value) => { try { storage?.setItem(prefix + key, JSON.stringify(value)); } catch { /* Memory cache remains usable. */ } };
     let cached = read('data');

@@ -16,12 +16,11 @@ const chartToggle = document.getElementById('investment-chart-toggle');
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const quantity = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 });
 const smallUnitPrice = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 8, maximumFractionDigits: 8 });
-const typeLabels = { fixed_income: 'Renda fixa', variable_income: 'Renda variável', crypto: 'Cripto', currency: 'Disponível para investimento', international: 'Exterior', other: 'Outros' };
 const positionCategories = [
     { code: 'fixed_income', label: 'Renda Fixa', types: ['fixed_income'] },
     { code: 'variable_income', label: 'Renda Variável', types: ['variable_income'] },
     { code: 'crypto', label: 'Cripto', types: ['crypto'] },
-    { code: 'international', label: 'Exterior', types: ['international', 'currency', 'other'] },
+    { code: 'international', label: 'Exterior', types: ['international'] },
 ];
 
 function destroyInvestmentChart() {
@@ -309,6 +308,63 @@ function cell(row, text) {
     return td;
 }
 
+function positionTable(entries, category) {
+    const unitMetrics = category.code === 'variable_income'
+        && !entries.some(entry => entry.is_portfolio);
+    const columns = ['Investimento', 'Broker', ...(unitMetrics ? ['Quantidade', 'Preço médio'] : []), 'Valor', 'Fonte / data'];
+    const scroll = document.createElement('div');
+    scroll.className = 'investment-table-scroll';
+    const table = document.createElement('table');
+    table.className = 'table';
+    const head = document.createElement('thead');
+    const heading = document.createElement('tr');
+    for (const column of columns) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        th.textContent = column;
+        heading.appendChild(th);
+    }
+    head.appendChild(heading);
+    table.appendChild(head);
+    const body = document.createElement('tbody');
+    for (const position of [...entries].sort((left, right) => left.label.localeCompare(right.label, 'pt-BR'))) {
+        const row = document.createElement('tr');
+        const link = document.createElement('a');
+        link.href = position.url;
+        link.textContent = position.label + (position.lot_count > 1 ? ` (${position.lot_count} lotes)` : '');
+        cell(row, '').appendChild(link);
+        cell(row, position.broker);
+        if (unitMetrics) {
+            cell(row, quantity.format(Number(position.quantity)));
+            const price = Number(position.average_purchase_price);
+            cell(row, position.average_purchase_price === null ? '—' : (price < 0.01 ? smallUnitPrice : money).format(price));
+        }
+        cell(row, money.format(Number(position.value)));
+        const valuation = position.valuation;
+        const referenceDate = valuation?.date
+            ? String(valuation.date).slice(0, 10).split('-').reverse().join('/')
+            : '';
+        const valuationLabel = valuation?.status === 'valuation_missing'
+            ? 'Avaliação pendente'
+            : [valuation?.source, referenceDate].filter(Boolean).join(' · ') || '—';
+        cell(row, valuationLabel);
+        body.appendChild(row);
+    }
+    table.appendChild(body);
+    scroll.appendChild(table);
+    return scroll;
+}
+
+function fixedIncomeFamilyLabel(asset) {
+    const label = String(asset || '').trim();
+    if (/^cdb\b|^caixinha\b/i.test(label)) return 'CDB';
+    if (/^lca\b/i.test(label)) return 'LCA';
+    if (/^lci\b/i.test(label)) return 'LCI';
+    if (/^porquinho\b/i.test(label)) return 'Porquinho';
+    if (/^lig\b/i.test(label)) return 'LIG';
+    return label;
+}
+
 function renderPositionGroups(positions) {
     const container = document.getElementById('investment-positions-body');
     container.replaceChildren();
@@ -330,50 +386,33 @@ function renderPositionGroups(positions) {
         summary.appendChild(total);
         details.appendChild(summary);
 
-        const unitMetrics = category.code === 'variable_income'
-            && !entries.some(entry => entry.is_portfolio);
-        const columns = ['Investimento', 'Broker', ...(unitMetrics ? ['Quantidade', 'Preço médio'] : []), 'Valor', 'Fonte / data'];
-        const scroll = document.createElement('div');
-        scroll.className = 'investment-table-scroll';
-        const table = document.createElement('table');
-        table.className = 'table';
-        const head = document.createElement('thead');
-        const heading = document.createElement('tr');
-        for (const column of columns) {
-            const th = document.createElement('th');
-            th.scope = 'col';
-            th.textContent = column;
-            heading.appendChild(th);
-        }
-        head.appendChild(heading);
-        table.appendChild(head);
-        const body = document.createElement('tbody');
-        for (const position of entries) {
-            const row = document.createElement('tr');
-            const link = document.createElement('a');
-            link.href = position.url;
-            link.textContent = position.label + (position.lot_count > 1 ? ` (${position.lot_count} lotes)` : '');
-            cell(row, '').appendChild(link);
-            cell(row, position.broker);
-            if (unitMetrics) {
-                cell(row, quantity.format(Number(position.quantity)));
-                const price = Number(position.average_purchase_price);
-                cell(row, position.average_purchase_price === null ? '—' : (price < 0.01 ? smallUnitPrice : money).format(price));
+        if (category.code === 'fixed_income') {
+            const families = new Map();
+            for (const position of entries) {
+                const label = fixedIncomeFamilyLabel(position.asset);
+                if (!families.has(label)) families.set(label, []);
+                families.get(label).push(position);
             }
-            cell(row, money.format(Number(position.value)));
-            const valuation = position.valuation;
-            const referenceDate = valuation?.date
-                ? String(valuation.date).slice(0, 10).split('-').reverse().join('/')
-                : '';
-            const valuationLabel = valuation?.status === 'valuation_missing'
-                ? 'Avaliação pendente'
-                : [valuation?.source, referenceDate].filter(Boolean).join(' · ') || '—';
-            cell(row, valuationLabel);
-            body.appendChild(row);
+            const order = ['CDB', 'LCA', 'LCI', 'Porquinho', 'LIG'];
+            for (const [family, familyEntries] of [...families].sort(([left], [right]) =>
+                order.indexOf(left) - order.indexOf(right) || left.localeCompare(right, 'pt-BR'))) {
+                const subgroup = document.createElement('details');
+                subgroup.className = 'investment-position-group investment-position-subgroup';
+                const subgroupSummary = document.createElement('summary');
+                const subgroupLabel = document.createElement('span');
+                subgroupLabel.className = 'investment-position-group-label';
+                subgroupLabel.textContent = family;
+                subgroupSummary.appendChild(subgroupLabel);
+                const subgroupTotal = document.createElement('strong');
+                subgroupTotal.textContent = money.format(familyEntries.reduce((sum, position) => sum + Number(position.value), 0));
+                subgroupSummary.appendChild(subgroupTotal);
+                subgroup.appendChild(subgroupSummary);
+                subgroup.appendChild(positionTable(familyEntries, category));
+                details.appendChild(subgroup);
+            }
+        } else {
+            details.appendChild(positionTable(entries, category));
         }
-        table.appendChild(body);
-        scroll.appendChild(table);
-        details.appendChild(scroll);
         details.addEventListener('toggle', () => {
             // Ignore queued events from elements replaced by a refresh/filter.
             if (!container.contains(details)) return;
@@ -393,15 +432,13 @@ function renderPositionGroups(positions) {
     }
     if (!positions.length) {
         const empty = document.createElement('p');
-        empty.textContent = state.showAllPositions ? 'Nenhum investimento nesta seleção.' : 'Nenhuma posição com valor maior que zero nesta seleção.';
+        empty.textContent = 'Nenhum investimento nesta seleção.';
         container.appendChild(empty);
     }
 }
 
 function renderTables() {
-    const positions = dashboard.positions.filter(position =>
-        state.showAllPositions || Number(position.value) > 0
-    );
+    const positions = dashboard.positions.filter(position => state.showAllPositions || position.status === 'active');
     renderPositionGroups(positions);
     const brokers = document.getElementById('investment-brokers-body');
     brokers.replaceChildren();
@@ -417,7 +454,7 @@ function renderTables() {
         brokers.appendChild(row);
     }
     document.getElementById('investment-positions-title').textContent = 'Posições';
-    document.getElementById('investment-positions-toggle').textContent = state.showAllPositions ? 'Valor > 0' : 'Ver todas';
+    document.getElementById('investment-positions-toggle').textContent = state.showAllPositions ? 'Somente ativos' : 'Ver todos';
     document.getElementById('investment-brokers-toggle').textContent = state.showAllBrokers ? 'Valor > 0' : 'Ver todos';
     document.getElementById('investment-overview').hidden = !state.assetType;
 }

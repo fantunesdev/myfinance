@@ -299,6 +299,14 @@
     white-space: nowrap;
 }
 
+.investment-position-subgroup {
+    margin-left: 16px;
+}
+
+.investment-position-subgroup > summary {
+    padding: 10px 0;
+}
+
 .investment-grid h4 {
     margin-bottom: 12px;
 }
