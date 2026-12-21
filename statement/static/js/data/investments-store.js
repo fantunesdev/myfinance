@@ -1,12 +1,14 @@
-export const DEFAULT_STATE = Object.freeze({ assetType: '', chartMode: 'progression', showAllPositions: false, showAllBrokers: false, openPositionTypes: Object.freeze([]) });
+export const DEFAULT_STATE = Object.freeze({ assetType: '', assetId: '', chartMode: 'progression', showAllPositions: false, showAllBrokers: false, openPositionTypes: Object.freeze([]) });
 const TYPES = ['fixed_income', 'variable_income', 'crypto', 'international'];
 const POSITION_TYPES = [...TYPES, 'currency', 'other'];
 export const MAX_AGE = 5 * 60 * 1000;
 
 export function normalizeState(state = {}) {
     const openKeys = new Set([...POSITION_TYPES, ...(Array.isArray(state.openPositionTypes) ? state.openPositionTypes : []).filter(value => /^\d+$/.test(String(value)))]);
+    const assetType = TYPES.includes(state.assetType) ? state.assetType : '';
     return {
-        assetType: TYPES.includes(state.assetType) ? state.assetType : '',
+        assetType,
+        assetId: assetType && /^[1-9]\d*$/.test(String(state.assetId || '')) ? String(state.assetId) : '',
         chartMode: state.chartMode === 'interest' ? 'interest' : 'progression',
         showAllPositions: state.showAllPositions === true,
         showAllBrokers: state.showAllBrokers === true,
@@ -17,9 +19,9 @@ export function normalizeState(state = {}) {
 
 export function stateFromUrl(url, saved = DEFAULT_STATE) {
     const params = new URL(url).searchParams;
-    if (!['asset_type', 'positions', 'brokers', 'chart'].some(key => params.has(key))) return normalizeState(saved);
+    if (!['asset_type', 'asset_id', 'positions', 'brokers', 'chart'].some(key => params.has(key))) return normalizeState(saved);
     const next = normalizeState({
-        assetType: params.get('asset_type'), chartMode: params.get('chart'),
+        assetType: params.get('asset_type'), assetId: params.get('asset_id'), chartMode: params.get('chart'),
         showAllPositions: params.get('positions') === 'all', showAllBrokers: params.get('brokers') === 'all',
         openPositionTypes: saved.openPositionTypes,
     });
@@ -32,7 +34,8 @@ export function stateFromUrl(url, saved = DEFAULT_STATE) {
 export function stateUrl(url, state) {
     const next = new URL(url);
     for (const [key, value] of Object.entries({
-        asset_type: state.assetType, positions: state.showAllPositions ? 'all' : '',
+        asset_type: state.assetType, asset_id: state.assetId,
+        positions: state.showAllPositions ? 'all' : '',
         brokers: state.showAllBrokers ? 'all' : '', chart: state.chartMode === 'interest' ? 'interest' : '',
     })) {
         if (value) next.searchParams.set(key, value);
@@ -47,7 +50,7 @@ export function validPayload(data, userId) {
     const series = value => Array.isArray(value) && value.every(item => item && typeof item.label === 'string'
         && typeof item.color === 'string' && Array.isArray(item.names) && Array.isArray(item.values)
         && item.names.length === item.values.length && item.values.every(numeric));
-    return data?.schema_version === 3 && String(data.user_id) === String(userId)
+    return data?.schema_version === 4 && String(data.user_id) === String(userId)
         && ['total', 'net_income', 'available_to_invest'].every(key => numeric(data.totals?.[key]))
         && Array.isArray(data.positions) && data.positions.every(item => item && Number.isInteger(item.id)
             && typeof item.label === 'string' && typeof item.asset_type === 'string'
@@ -62,7 +65,7 @@ export function validPayload(data, userId) {
 }
 
 export function createInvestmentStore({ userId, apiUrl, storage, fetcher = (...args) => fetch(...args), now = Date.now }) {
-    const prefix = `myfinance:investments:v3:${userId}:`;
+    const prefix = `myfinance:investments:v4:${userId}:`;
     const read = key => { try { return JSON.parse(storage?.getItem(prefix + key) || 'null'); } catch { return null; } };
     const write = (key, value) => { try { storage?.setItem(prefix + key, JSON.stringify(value)); } catch { /* Memory cache remains usable. */ } };
     let cached = read('data');

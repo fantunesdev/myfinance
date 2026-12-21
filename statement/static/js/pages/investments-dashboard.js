@@ -1,7 +1,7 @@
 import * as stackedAreaChart from '../layout/elements/staked-area-chart.js';
 import * as doughnutChart from '../layout/elements/doughnut-chart.js';
 import { investmentChartCategories, progressionWithInvestmentColors, investmentRedGradient } from '../layout/elements/investment-chart-colors.js';
-import { createInvestmentStore, stateFromUrl, stateUrl, DEFAULT_STATE } from '../data/investments-store.js?v=3';
+import { createInvestmentStore, stateFromUrl, stateUrl, DEFAULT_STATE } from '../data/investments-store.js?v=4';
 
 const config = JSON.parse(document.getElementById('investment-dashboard-config').textContent);
 let storage;
@@ -16,13 +16,6 @@ const chartToggle = document.getElementById('investment-chart-toggle');
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const quantity = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 });
 const smallUnitPrice = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 8, maximumFractionDigits: 8 });
-const positionCategories = [
-    { code: 'fixed_income', label: 'Renda Fixa', types: ['fixed_income'] },
-    { code: 'variable_income', label: 'Renda Variável', types: ['variable_income'] },
-    { code: 'crypto', label: 'Cripto', types: ['crypto'] },
-    { code: 'international', label: 'Exterior', types: ['international'] },
-];
-
 function destroyInvestmentChart() {
     if (window.investmentChart) {
         window.investmentChart.destroy();
@@ -160,26 +153,56 @@ function drawInterestChart() {
 }
 
 function getAllocationData() {
-    const allocation = { selected_type: state.assetType, positions: dashboard.positions.filter(position =>
-        ['fixed_income', 'variable_income', 'crypto', 'international'].includes(position.asset_type) && Number(position.value) > 0
-    ) };
-    const types = investmentChartCategories.filter(type => ['fixed_income', 'variable_income', 'crypto', 'international'].includes(type.code));
-    const selectedType = types.find(type => type.code === allocation.selected_type);
-    const positions = allocation.positions || [];
-    const entries = selectedType
+    const positions = dashboard.positions.filter(position => position.status === 'active' && Number(position.value) > 0);
+    const supportedTypes = investmentChartCategories.filter(type => !['currency', 'other'].includes(type.code));
+    const typeMap = new Map();
+    for (const position of positions) {
+        const metadata = supportedTypes.find(type => type.code === position.asset_type);
+        if (metadata && !typeMap.has(position.asset_type)) {
+            typeMap.set(position.asset_type, { ...metadata, label: position.asset_type_label });
+        }
+    }
+    const types = supportedTypes.filter(type => typeMap.has(type.code)).map(type => typeMap.get(type.code));
+    const selectedType = types.find(type => type.code === state.assetType);
+    const typedPositions = selectedType
         ? positions.filter(position => position.asset_type === selectedType.code)
-        : types.map(type => ({
+        : [];
+    const selectedAsset = state.assetId
+        ? typedPositions.find(position => String(position.asset_id) === state.assetId)
+        : null;
+    let entries;
+    if (selectedAsset) {
+        entries = typedPositions.filter(position => String(position.asset_id) === state.assetId);
+    } else if (selectedType) {
+        entries = aggregatePositionsByAsset(typedPositions);
+    } else {
+        entries = types.map(type => ({
             label: type.label,
             value: positions.filter(position => position.asset_type === type.code)
                 .reduce((sum, position) => sum + Number(position.value), 0),
         }));
+    }
     const labels = entries.map(entry => entry.label);
     const values = entries.map(entry => Math.max(0, Number(entry.value) || 0));
     const colors = selectedType
         ? entries.map((entry, index) => investmentRedGradient(index, entries.length))
         : types.map(type => type.color);
     const total = values.reduce((sum, value) => sum + value, 0);
-    return { types, selectedType, entries, labels, values, colors, total };
+    return { types, selectedType, selectedAsset, entries, labels, values, colors, total };
+}
+
+function aggregatePositionsByAsset(positions) {
+    const assets = new Map();
+    for (const position of positions) {
+        const key = String(position.asset_id);
+        if (!assets.has(key)) assets.set(key, {
+            asset_id: position.asset_id,
+            label: position.asset,
+            value: 0,
+        });
+        assets.get(key).value += Number(position.value);
+    }
+    return [...assets.values()].sort((left, right) => left.label.localeCompare(right.label, 'pt-BR'));
 }
 
 function drawDistributionChart(data) {
@@ -191,7 +214,8 @@ function drawDistributionChart(data) {
     if (!canvas) return;
     const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
     const percentage = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
-    canvas.setAttribute('aria-label', `Distribuição do patrimônio em ${data.selectedType.label}: ${data.labels.map((label, index) => `${label}: ${currency.format(data.values[index])}`).join('; ')}`);
+    const chartContext = data.selectedAsset?.asset || data.selectedType.label;
+    canvas.setAttribute('aria-label', `Distribuição do patrimônio em ${chartContext}: ${data.labels.map((label, index) => `${label}: ${currency.format(data.values[index])}`).join('; ')}`);
 
     window.investmentChart = new Chart(canvas.getContext('2d'), {
         type: 'bar',
@@ -221,7 +245,7 @@ function drawDistributionChart(data) {
                 legend: { display: false },
                 title: {
                     display: true,
-                    text: `Distribuição do patrimônio — ${data.selectedType.label}`,
+                    text: `Distribuição do patrimônio — ${chartContext}`,
                     font: { size: 18, family: 'Ubuntu' },
                     color: 'rgba(204,204,204,1)',
                 },
@@ -233,7 +257,9 @@ function drawDistributionChart(data) {
             },
             onClick: (event, elements) => {
                 const entry = elements.length ? data.entries[elements[0].index] : null;
-                if (entry) window.location.assign(entry.url);
+                if (!entry) return;
+                if (data.selectedAsset) window.location.assign(entry.url);
+                else changeState({ assetId: String(entry.asset_id) });
             },
             onHover: (event, elements, chart) => {
                 chart.canvas.style.cursor = elements.length ? 'pointer' : 'default';
@@ -246,7 +272,7 @@ function drawDistributionChart(data) {
 function drawAllocationChart(data) {
     const canvas = document.getElementById('investment-allocation-chart');
     if (!canvas) return;
-    const { types, selectedType, entries, labels, values, colors, total } = data;
+    const { types, selectedType, selectedAsset, entries, labels, values, colors, total } = data;
     if (window.investmentAllocationChart) {
         window.investmentAllocationChart.destroy();
         window.investmentAllocationChart = null;
@@ -275,14 +301,17 @@ function drawAllocationChart(data) {
             values,
             colors,
         },
-        selectedType ? selectedType.label : 'Distribuição',
+        selectedAsset?.asset || selectedType?.label || 'Distribuição',
         null,
         {
             canvasId: 'investment-allocation-chart',
             maintainAspectRatio: false,
             onSliceClick: index => {
                 if (selectedType) {
-                    if (entries[index]) window.location.assign(entries[index].url);
+                    const entry = entries[index];
+                    if (!entry) return;
+                    if (selectedAsset) window.location.assign(entry.url);
+                    else changeState({ assetId: String(entry.asset_id) });
                     return;
                 }
                 if (!types[index] || !values[index]) return;
@@ -309,13 +338,16 @@ function cell(row, text) {
 }
 
 function positionTable(entries, category) {
+    const fixedIncome = category.code === 'fixed_income';
     const unitMetrics = category.code === 'variable_income'
         && !entries.some(entry => entry.is_portfolio);
-    const columns = ['Investimento', 'Broker', ...(unitMetrics ? ['Quantidade', 'Preço médio'] : []), 'Valor', 'Fonte / data'];
+    const columns = fixedIncome
+        ? ['Aplicação', 'Vencimento', 'Taxa', 'Saldo atual', 'Avaliação manual']
+        : ['Investimento', 'Broker', ...(unitMetrics ? ['Quantidade', 'Preço médio'] : []), 'Valor', 'Fonte / data'];
     const scroll = document.createElement('div');
     scroll.className = 'investment-table-scroll';
     const table = document.createElement('table');
-    table.className = 'table';
+    table.className = fixedIncome ? 'table investment-fixed-income-table' : 'table';
     const head = document.createElement('thead');
     const heading = document.createElement('tr');
     for (const column of columns) {
@@ -327,27 +359,57 @@ function positionTable(entries, category) {
     head.appendChild(heading);
     table.appendChild(head);
     const body = document.createElement('tbody');
-    for (const position of [...entries].sort((left, right) => left.label.localeCompare(right.label, 'pt-BR'))) {
+    const orderedEntries = [...entries].sort((left, right) => fixedIncome
+        ? String(right.start_date || '').localeCompare(String(left.start_date || ''))
+        : left.label.localeCompare(right.label, 'pt-BR'));
+    const formatDate = value => value
+        ? new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' }).format(new Date(`${String(value).slice(0, 10)}T12:00:00Z`))
+        : '—';
+    for (const position of orderedEntries) {
         const row = document.createElement('tr');
         const link = document.createElement('a');
         link.href = position.url;
-        link.textContent = position.label + (position.lot_count > 1 ? ` (${position.lot_count} lotes)` : '');
-        cell(row, '').appendChild(link);
-        cell(row, position.broker);
-        if (unitMetrics) {
-            cell(row, quantity.format(Number(position.quantity)));
-            const price = Number(position.average_purchase_price);
-            cell(row, position.average_purchase_price === null ? '—' : (price < 0.01 ? smallUnitPrice : money).format(price));
+        link.textContent = fixedIncome ? formatDate(position.start_date) : position.label + (position.lot_count > 1 ? ` (${position.lot_count} lotes)` : '');
+        if (fixedIncome) {
+            link.title = position.label;
+            link.setAttribute('aria-label', `Abrir aplicação: ${position.label}`);
         }
-        cell(row, money.format(Number(position.value)));
+        cell(row, '').appendChild(link);
         const valuation = position.valuation;
         const referenceDate = valuation?.date
             ? String(valuation.date).slice(0, 10).split('-').reverse().join('/')
             : '';
-        const valuationLabel = valuation?.status === 'valuation_missing'
-            ? 'Avaliação pendente'
-            : [valuation?.source, referenceDate].filter(Boolean).join(' · ') || '—';
-        cell(row, valuationLabel);
+        if (fixedIncome) {
+            cell(row, formatDate(position.due_date));
+            const rate = Number(position.rate);
+            const rateLabel = position.rate && Number.isFinite(rate)
+                ? `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 }).format(rate)}%${position.rate_type ? ` ${position.rate_type}` : ''}`
+                : '—';
+            cell(row, rateLabel);
+            cell(row, money.format(Number(position.value)));
+            const valuationCell = cell(row, '');
+            const valuationStatus = document.createElement('span');
+            const manuallyValued = valuation?.source === 'Avaliação manual';
+            valuationStatus.className = `investment-valuation-status ${manuallyValued ? 'is-done' : 'is-missing'}`;
+            valuationStatus.textContent = manuallyValued ? '✓' : '—';
+            valuationStatus.title = manuallyValued
+                ? `Avaliação manual registrada${referenceDate ? ` em ${referenceDate}` : ''}`
+                : 'Nenhuma avaliação manual registrada';
+            valuationStatus.setAttribute('aria-label', valuationStatus.title);
+            valuationCell.appendChild(valuationStatus);
+        } else {
+            cell(row, position.broker);
+            if (unitMetrics) {
+                cell(row, quantity.format(Number(position.quantity)));
+                const price = Number(position.average_purchase_price);
+                cell(row, position.average_purchase_price === null ? '—' : (price < 0.01 ? smallUnitPrice : money).format(price));
+            }
+            cell(row, money.format(Number(position.value)));
+            const valuationLabel = valuation?.status === 'valuation_missing'
+                ? 'Avaliação pendente'
+                : [valuation?.source, referenceDate].filter(Boolean).join(' · ') || '—';
+            cell(row, valuationLabel);
+        }
         body.appendChild(row);
     }
     table.appendChild(body);
@@ -355,21 +417,23 @@ function positionTable(entries, category) {
     return scroll;
 }
 
-function fixedIncomeFamilyLabel(asset) {
-    const label = String(asset || '').trim();
-    if (/^cdb\b|^caixinha\b/i.test(label)) return 'CDB';
-    if (/^lca\b/i.test(label)) return 'LCA';
-    if (/^lci\b/i.test(label)) return 'LCI';
-    if (/^porquinho\b/i.test(label)) return 'Porquinho';
-    if (/^lig\b/i.test(label)) return 'LIG';
-    return label;
+function positionCategoriesFor(positions) {
+    const supportedTypes = investmentChartCategories.filter(type => !['currency', 'other'].includes(type.code));
+    const categoriesByType = new Map();
+    for (const position of positions) {
+        const type = supportedTypes.find(item => item.code === position.asset_type);
+        if (type && !categoriesByType.has(type.code)) {
+            categoriesByType.set(type.code, { code: type.code, label: position.asset_type_label });
+        }
+    }
+    return supportedTypes.filter(type => categoriesByType.has(type.code)).map(type => categoriesByType.get(type.code));
 }
 
-function renderPositionGroups(positions) {
+function renderPositionGroups(positions, categories) {
     const container = document.getElementById('investment-positions-body');
     container.replaceChildren();
-    for (const category of positionCategories) {
-        const entries = positions.filter(position => category.types.includes(position.asset_type));
+    for (const category of categories) {
+        const entries = positions.filter(position => position.asset_type === category.code);
         if (!entries.length) continue;
         const details = document.createElement('details');
         details.className = 'investment-position-group';
@@ -386,32 +450,33 @@ function renderPositionGroups(positions) {
         summary.appendChild(total);
         details.appendChild(summary);
 
-        if (category.code === 'fixed_income') {
-            const families = new Map();
-            for (const position of entries) {
-                const label = fixedIncomeFamilyLabel(position.asset);
-                if (!families.has(label)) families.set(label, []);
-                families.get(label).push(position);
-            }
-            const order = ['CDB', 'LCA', 'LCI', 'Porquinho', 'LIG'];
-            for (const [family, familyEntries] of [...families].sort(([left], [right]) =>
-                order.indexOf(left) - order.indexOf(right) || left.localeCompare(right, 'pt-BR'))) {
-                const subgroup = document.createElement('details');
-                subgroup.className = 'investment-position-group investment-position-subgroup';
-                const subgroupSummary = document.createElement('summary');
-                const subgroupLabel = document.createElement('span');
-                subgroupLabel.className = 'investment-position-group-label';
-                subgroupLabel.textContent = family;
-                subgroupSummary.appendChild(subgroupLabel);
-                const subgroupTotal = document.createElement('strong');
-                subgroupTotal.textContent = money.format(familyEntries.reduce((sum, position) => sum + Number(position.value), 0));
-                subgroupSummary.appendChild(subgroupTotal);
-                subgroup.appendChild(subgroupSummary);
-                subgroup.appendChild(positionTable(familyEntries, category));
-                details.appendChild(subgroup);
-            }
-        } else {
-            details.appendChild(positionTable(entries, category));
+        const assets = new Map();
+        for (const position of entries) {
+            const key = String(position.asset_id);
+            if (!assets.has(key)) assets.set(key, []);
+            assets.get(key).push(position);
+        }
+        for (const [assetId, assetEntries] of [...assets].sort((left, right) =>
+            left[1][0].asset.localeCompare(right[1][0].asset, 'pt-BR'))) {
+            const subgroup = document.createElement('details');
+            subgroup.className = 'investment-position-group investment-position-subgroup';
+            subgroup.open = state.assetId === assetId;
+            const subgroupSummary = document.createElement('summary');
+            const subgroupLabel = document.createElement('span');
+            subgroupLabel.className = 'investment-position-group-label';
+            subgroupLabel.textContent = assetEntries[0].asset;
+            subgroupSummary.appendChild(subgroupLabel);
+            const brokerNames = [...new Set(assetEntries.map(position => position.broker).filter(Boolean))];
+            const subgroupMeta = document.createElement('span');
+            subgroupMeta.className = 'investment-position-subgroup-meta';
+            subgroupMeta.textContent = `${assetEntries.length} ${assetEntries.length === 1 ? 'investimento' : 'investimentos'}${brokerNames.length ? ` · ${brokerNames.join(', ')}` : ''}`;
+            subgroupSummary.appendChild(subgroupMeta);
+            const subgroupTotal = document.createElement('strong');
+            subgroupTotal.textContent = money.format(assetEntries.reduce((sum, position) => sum + Number(position.value), 0));
+            subgroupSummary.appendChild(subgroupTotal);
+            subgroup.appendChild(subgroupSummary);
+            subgroup.appendChild(positionTable(assetEntries, category));
+            details.appendChild(subgroup);
         }
         details.addEventListener('toggle', () => {
             // Ignore queued events from elements replaced by a refresh/filter.
@@ -423,7 +488,7 @@ function renderPositionGroups(positions) {
                 open.add(key);
             } else {
                 open.delete(key);
-                for (const type of category.types) open.delete(type);
+                open.delete(category.code);
             }
             state = store.setState({ ...state, openPositionTypes: [...open] });
             syncUrl(true);
@@ -439,7 +504,8 @@ function renderPositionGroups(positions) {
 
 function renderTables() {
     const positions = dashboard.positions.filter(position => state.showAllPositions || position.status === 'active');
-    renderPositionGroups(positions);
+    const categories = positionCategoriesFor(positions);
+    renderPositionGroups(positions, categories);
     const brokers = document.getElementById('investment-brokers-body');
     brokers.replaceChildren();
     for (const broker of dashboard.brokers.filter(item => state.showAllBrokers || Number(item.value) > 0)) {
@@ -457,6 +523,10 @@ function renderTables() {
     document.getElementById('investment-positions-toggle').textContent = state.showAllPositions ? 'Somente ativos' : 'Ver todos';
     document.getElementById('investment-brokers-toggle').textContent = state.showAllBrokers ? 'Valor > 0' : 'Ver todos';
     document.getElementById('investment-overview').hidden = !state.assetType;
+    const selectedCategory = categories.find(category => category.code === state.assetType);
+    document.getElementById('investment-overview').textContent = state.assetId
+        ? `← ${selectedCategory?.label || 'Categoria'}`
+        : '← Visão geral';
 }
 
 function renderMetrics() {
@@ -497,7 +567,9 @@ function syncUrl(replace = false) {
     const url = stateUrl(window.location.href, state);
     const historyState = { ...window.history.state, investmentDashboard: state };
     window.history[replace ? 'replaceState' : 'pushState'](historyState, '', url);
-    document.getElementById('investment-overview').href = stateUrl(url, { ...state, assetType: '' });
+    document.getElementById('investment-overview').href = stateUrl(url, state.assetId
+        ? { ...state, assetId: '' }
+        : { ...state, assetType: '', assetId: '' });
     document.getElementById('investment-positions-toggle').href = stateUrl(url, { ...state, showAllPositions: !state.showAllPositions });
     document.getElementById('investment-brokers-toggle').href = stateUrl(url, { ...state, showAllBrokers: !state.showAllBrokers });
 }
@@ -505,19 +577,17 @@ function syncUrl(replace = false) {
 function changeState(change, push = true) {
     const previous = state;
     const next = { ...state, ...change };
-    if (push && change.assetType && dashboard) {
-        next.openPositionTypes = [...new Set(dashboard.positions
-            .filter(position => position.asset_type === change.assetType)
-            .map(position => String(position.asset_id)))];
-    } else if (push && change.assetType) {
+    if (push && change.assetType) {
         next.openPositionTypes = [change.assetType];
+        next.assetId = '';
     }
     state = store.setState(next);
     if (push) syncUrl();
     else syncUrl(true);
     if (!dashboard) return;
     renderTables();
-    if (previous.assetType !== state.assetType || previous.chartMode !== state.chartMode) renderCharts();
+    if (previous.assetType !== state.assetType || previous.assetId !== state.assetId
+        || previous.chartMode !== state.chartMode) renderCharts();
 }
 
 function message(text, error = false) {
@@ -564,7 +634,8 @@ async function refresh(force = false) {
 
 function overview(event) {
     event?.preventDefault();
-    changeState({ assetType: '', openPositionTypes: [] });
+    if (state.assetId) changeState({ assetId: '' });
+    else changeState({ assetType: '', assetId: '', openPositionTypes: [] });
 }
 
 document.getElementById('investment-overview').addEventListener('click', overview);

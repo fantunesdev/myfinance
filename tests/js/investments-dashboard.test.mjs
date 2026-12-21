@@ -20,7 +20,7 @@ class Element {
     getContext() { return { canvas: this }; }
     closest() { return null; }
 }
-const snapshot = revision => ({ schema_version: 3, user_id: 1, revision, has_default_wallet: true,
+const snapshot = revision => ({ schema_version: 4, user_id: 1, revision, has_default_wallet: true,
     totals: { total: '2000', net_income: '-10', available_to_invest: '100' },
     positions: [
         ['CDB', 'fixed_income', '1000'], ['Ação', 'variable_income', '400'],

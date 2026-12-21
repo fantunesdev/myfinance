@@ -1,7 +1,7 @@
 (() => {
     const userId = document.querySelector('meta[name="myfinance-user-id"]')?.content;
     if (!userId || window.myfinanceInactivityExpired) return;
-    const prefix = `myfinance:investments:v3:${userId}:`;
+    const prefix = `myfinance:investments:v4:${userId}:`;
     let stopped = false;
     let reconnectTimer;
     let retry = 1000;
@@ -62,7 +62,7 @@
         window.socket?.close();
         try {
             for (const key of Object.keys(sessionStorage)) {
-                if (key.startsWith('myfinance:investments:v3:')) sessionStorage.removeItem(key);
+                if (key.startsWith('myfinance:investments:v4:')) sessionStorage.removeItem(key);
             }
         } catch { /* Storage unavailable. */ }
     });

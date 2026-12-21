@@ -307,6 +307,103 @@
     padding: 10px 0;
 }
 
+.investment-position-subgroup-meta {
+    color: #9da8b4;
+    font-size: 0.88em;
+    white-space: nowrap;
+}
+
+.investment-fixed-income-table {
+    margin: 0 0 12px 20px;
+    width: calc(100% - 20px);
+}
+
+.investment-fixed-income-table th,
+.investment-fixed-income-table td {
+    padding: 10px 12px;
+}
+
+.investment-fixed-income-table th:first-child,
+.investment-fixed-income-table td:first-child {
+    text-align: left;
+    width: 20%;
+}
+
+.investment-fixed-income-table td:nth-child(2),
+.investment-fixed-income-table td:nth-child(3),
+.investment-fixed-income-table td:nth-child(4) {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.investment-fixed-income-table td:nth-child(4) {
+    font-weight: 600;
+}
+
+.investment-fixed-income-table td:last-child {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.investment-fixed-income-table tbody tr {
+    position: relative;
+    transition: background-color 0.15s ease;
+}
+
+.investment-fixed-income-table tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.055);
+}
+
+.investment-fixed-income-table tbody tr:focus-within {
+    background-color: rgba(255, 255, 255, 0.08);
+    outline: 2px solid #8b0000;
+    outline-offset: -2px;
+}
+
+.investment-fixed-income-table a {
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.investment-fixed-income-table td:first-child a::after {
+    content: '';
+    inset: 0;
+    position: absolute;
+    z-index: 1;
+}
+
+.investment-fixed-income-table a:hover,
+.investment-fixed-income-table a:focus-visible {
+    color: #fff;
+    text-decoration: none;
+}
+
+.investment-valuation-status {
+    display: inline-block;
+    font-size: 1.1em;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.investment-valuation-status.is-done {
+    color: #42bf88;
+}
+
+.investment-valuation-status.is-missing {
+    color: #747b82;
+}
+
+@media (max-width: 700px) {
+    .investment-position-subgroup-meta {
+        display: none;
+    }
+
+    .investment-fixed-income-table {
+        margin-left: 0;
+        width: 100%;
+    }
+}
+
 .investment-grid h4 {
     margin-bottom: 12px;
 }

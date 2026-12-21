@@ -24,7 +24,7 @@ def dashboard_payload(user, revision):
     }
     broker_values = dict(dashboard['by_broker'])
     payload = {
-        'schema_version': 3,
+        'schema_version': 4,
         'user_id': user.pk,
         'revision': revision,
         'generated_at': timezone.now().isoformat(),
@@ -47,6 +47,14 @@ def dashboard_payload(user, revision):
                 'asset_type': position['asset_type'],
                 'asset_type_label': position['asset_type_label'],
                 'status': position['investment'].status,
+                'start_date': position['investment'].start_date.isoformat(),
+                'due_date': position['investment'].due_date.isoformat() if position['investment'].due_date else None,
+                'rate_type': position['investment'].rate_type or None,
+                'rate': (
+                    str(position['investment'].rate)
+                    if position['investment'].rate is not None and position['investment'].rate > 0
+                    else None
+                ),
                 'broker': str(position['broker']),
                 'quantity': str(position['quantity']),
                 'value': str(position['value']),
