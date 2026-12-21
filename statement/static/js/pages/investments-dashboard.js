@@ -20,7 +20,8 @@ const typeLabels = { fixed_income: 'Renda fixa', variable_income: 'Renda variáv
 const positionCategories = [
     { code: 'fixed_income', label: 'Renda Fixa', types: ['fixed_income'] },
     { code: 'variable_income', label: 'Renda Variável', types: ['variable_income'] },
-    { code: 'international', label: 'Exterior', types: ['international', 'crypto', 'currency', 'other'] },
+    { code: 'crypto', label: 'Cripto', types: ['crypto'] },
+    { code: 'international', label: 'Exterior', types: ['international', 'currency', 'other'] },
 ];
 
 function destroyInvestmentChart() {
