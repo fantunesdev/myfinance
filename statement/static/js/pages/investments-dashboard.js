@@ -17,6 +17,11 @@ const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL
 const quantity = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 });
 const smallUnitPrice = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 8, maximumFractionDigits: 8 });
 const typeLabels = { fixed_income: 'Renda fixa', variable_income: 'Renda variável', crypto: 'Cripto', currency: 'Disponível para investimento', international: 'Exterior', other: 'Outros' };
+const positionCategories = [
+    { code: 'fixed_income', label: 'Renda Fixa', types: ['fixed_income'] },
+    { code: 'variable_income', label: 'Renda Variável', types: ['variable_income'] },
+    { code: 'international', label: 'Exterior', types: ['international', 'crypto', 'currency', 'other'] },
+];
 
 function destroyInvestmentChart() {
     if (window.investmentChart) {
@@ -306,32 +311,26 @@ function cell(row, text) {
 function renderPositionGroups(positions) {
     const container = document.getElementById('investment-positions-body');
     container.replaceChildren();
-    const grouped = new Map();
-    for (const position of positions) {
-        if (!grouped.has(position.asset_id)) grouped.set(position.asset_id, { type: position.asset_type, label: position.asset, entries: [] });
-        grouped.get(position.asset_id).entries.push(position);
-    }
-    const order = Object.keys(typeLabels);
-    const groups = [...grouped].sort(([, left], [, right]) => order.indexOf(left.type) - order.indexOf(right.type)
-        || left.label.localeCompare(right.label, 'pt-BR'));
-    for (const [assetId, group] of groups) {
-        const { type, entries } = group;
+    for (const category of positionCategories) {
+        const entries = positions.filter(position => category.types.includes(position.asset_type));
+        if (!entries.length) continue;
         const details = document.createElement('details');
         details.className = 'investment-position-group';
-        details.dataset.assetId = assetId;
-        details.dataset.assetType = type;
-        details.open = state.openPositionTypes.includes(String(assetId)) || state.openPositionTypes.includes(type);
+        details.dataset.assetType = category.code;
+        details.open = state.openPositionTypes.includes(category.code)
+            || entries.some(position => state.openPositionTypes.includes(position.asset_type));
         const summary = document.createElement('summary');
         const label = document.createElement('span');
         label.className = 'investment-position-group-label';
-        label.textContent = group.label;
+        label.textContent = category.label;
         summary.appendChild(label);
         const total = document.createElement('strong');
         total.textContent = money.format(entries.reduce((sum, position) => sum + Number(position.value), 0));
         summary.appendChild(total);
         details.appendChild(summary);
 
-        const unitMetrics = ['variable_income', 'crypto'].includes(type) && !entries.some(entry => entry.is_portfolio);
+        const unitMetrics = category.code === 'variable_income'
+            && !entries.some(entry => entry.is_portfolio);
         const columns = ['Investimento', 'Broker', ...(unitMetrics ? ['Quantidade', 'Preço médio'] : []), 'Valor', 'Fonte / data'];
         const scroll = document.createElement('div');
         scroll.className = 'investment-table-scroll';
@@ -378,14 +377,14 @@ function renderPositionGroups(positions) {
             // Ignore queued events from elements replaced by a refresh/filter.
             if (!container.contains(details)) return;
             const open = new Set(state.openPositionTypes);
-            if (open.has(type)) {
-                open.delete(type);
-                for (const item of positions) if (item.asset_type === type) open.add(String(item.asset_id));
-            }
-            const key = String(assetId);
+            const key = category.code;
             if (open.has(key) === details.open) return;
-            if (details.open) open.add(key);
-            else open.delete(key);
+            if (details.open) {
+                open.add(key);
+            } else {
+                open.delete(key);
+                for (const type of category.types) open.delete(type);
+            }
             state = store.setState({ ...state, openPositionTypes: [...open] });
             syncUrl(true);
         });
