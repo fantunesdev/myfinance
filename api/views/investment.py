@@ -88,7 +88,7 @@ class InvestmentView(InvestmentApiView):
         for attempt in range(2):
             revision = dashboard_revision(request.user.pk)
             tag = (
-                f'"investments-v2-assets-{request.user.pk}-{revision}-{timezone.localdate()}"'
+                f'"investments-v3-assets-{request.user.pk}-{revision}-{timezone.localdate()}"'
                 if revision
                 else None
             )
