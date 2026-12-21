@@ -20,13 +20,13 @@ class Element {
     getContext() { return { canvas: this }; }
     closest() { return null; }
 }
-const snapshot = revision => ({ schema_version: 1, user_id: 1, revision, has_default_wallet: true,
+const snapshot = revision => ({ schema_version: 2, user_id: 1, revision, has_default_wallet: true,
     totals: { total: '2000', net_income: '-10', available_to_invest: '100' },
     positions: [
         ['CDB', 'fixed_income', '1000'], ['Ação', 'variable_income', '400'],
         ['Encerrado', 'fixed_income', '0'], ['Caixa', 'currency', '100'],
         ['Bitcoin', 'crypto', '200'], ['Ethereum', 'crypto', '300'],
-    ].map(([label, asset_type, value], i) => ({ id: i + 1, label, asset_type, value, quantity: '1', average_purchase_price: asset_type === 'variable_income' ? '21.82' : asset_type === 'crypto' ? '25000.25' : null, broker: label === 'Ethereum' ? 'Outro broker' : 'Broker', asset_type_label: asset_type, url: `/investimentos/${i + 1}/` })),
+    ].map(([label, asset_type, value], i) => ({ id: i + 1, label, asset_id: i + 1, asset: label, asset_type, value, quantity: '1', average_purchase_price: asset_type === 'variable_income' ? '21.82' : asset_type === 'crypto' ? '25000.25' : null, broker: label === 'Ethereum' ? 'Outro broker' : 'Broker', asset_type_label: asset_type, url: `/investimentos/${i + 1}/` })),
     brokers: [{ label: 'Ativo', value: '2000' }, { label: 'Inativo', value: '0' }],
     progression_datasets: [{ label: 'Patrimônio', color: 'rgba(139, 0, 0, 1)', names: ['2026-01-01'], values: [1500] }],
     interest_datasets: [{ label: 'Resultado', color: 'rgba(139, 0, 0, 1)', names: ['2026-01-01'], values: [-10] }],
@@ -71,23 +71,23 @@ const rows = page => descendants(page.get('investment-positions-body'), 'TBODY')
 const asMoney = value => value.replace(/\s/g, ' ');
 function toggle(element, open) { element.open = open; element.emit('toggle'); }
 
-test('positions group only by type with totals and category-specific columns', async () => {
+test('positions group by asset with totals and category-specific columns', async () => {
     const page = browser(); await tick();
     assert.equal(page.calls(), 1);
-    assert.equal(groups(page).length, 4);
+    assert.equal(groups(page).length, 5);
     assert.equal(rows(page).length, 5);
     assert.equal(page.get('investment-brokers-body').children.length, 1);
     const fixed = group(page, 'fixed_income');
     assert.equal(fixed.children[0].children.length, 2);
-    assert.equal(fixed.children[0].children[0].textContent, 'Renda fixa');
+    assert.equal(fixed.children[0].children[0].textContent, 'CDB');
     assert.equal(asMoney(fixed.children[0].children[1].textContent), 'R$ 1.000,00');
     assert.deepEqual(descendants(fixed, 'TH').map(th => th.textContent), ['Investimento', 'Broker', 'Valor', 'Fonte / data']);
     const variable = group(page, 'variable_income');
     assert.equal(descendants(variable, 'TBODY')[0].children[0].children.length, 6);
     assert.equal(asMoney(descendants(variable, 'TBODY')[0].children[0].children[3].textContent), 'R$ 21,82');
     const crypto = group(page, 'crypto');
-    assert.equal(asMoney(crypto.children[0].children[1].textContent), 'R$ 500,00');
-    assert.equal(descendants(crypto, 'TBODY')[0].children.length, 2);
+    assert.equal(asMoney(crypto.children[0].children[1].textContent), 'R$ 200,00');
+    assert.equal(descendants(crypto, 'TBODY')[0].children.length, 1);
     assert.equal(descendants(crypto, 'DETAILS').length, 0);
     assert.equal(groups(page).every(element => !element.open), true);
 });
@@ -98,7 +98,7 @@ test('chart selection opens only its accordion while every type stays visible', 
     toggle(group(page, 'currency'), true);
     page.window.investmentAllocationChart.select(0);
     assert.equal(page.window.investmentChart.config.type, 'bar');
-    assert.equal(groups(page).length, 4);
+    assert.equal(groups(page).length, 5);
     assert.equal(group(page, 'fixed_income').open, true);
     assert.equal(group(page, 'crypto').open, false);
     assert.equal(group(page, 'currency').open, false);
@@ -112,11 +112,11 @@ test('chart selection opens only its accordion while every type stays visible', 
     assert.equal(page.get('investment-brokers-body').children.length, 2);
     page.get('line-chart').parentElement.emit('click');
     assert.equal(page.window.investmentChart.config.type, 'line');
-    assert.equal(groups(page).length, 4);
+    assert.equal(groups(page).length, 6);
     assert.equal(groups(page).every(element => !element.open), true);
     assert.equal(new URL(page.window.location.href).searchParams.has('asset_type'), false);
     page.window.investmentAllocationChart.select(2);
-    assert.equal(groups(page).length, 4);
+    assert.equal(groups(page).length, 6);
     assert.equal(group(page, 'crypto').open, true);
     assert.equal(group(page, 'fixed_income').open, false);
     assert.equal(rows(page).length, 6);
@@ -127,7 +127,7 @@ test('chart selection opens only its accordion while every type stays visible', 
     assert.equal(page.calls(), 1);
     const returnVisit = browser(page.storage); await tick();
     assert.equal(returnVisit.calls(), 0);
-    assert.equal(groups(returnVisit).length, 4);
+    assert.equal(groups(returnVisit).length, 6);
     assert.equal(group(returnVisit, 'variable_income').open, true);
     assert.equal(returnVisit.window.investmentChart.config.type, 'bar');
 });

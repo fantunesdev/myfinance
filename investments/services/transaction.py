@@ -52,7 +52,7 @@ class InvestmentTransactionService(InvestmentBaseService):
             kind=InvestmentOperationService.manual_kind(instance),
             date=instance.date,
             movements=operation_movements,
-            description=instance.investment.description,
+            description=instance.investment.display_name,
             notes=instance.notes,
         )
         return instance

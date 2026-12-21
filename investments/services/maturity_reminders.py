@@ -25,12 +25,12 @@ def _notification_content(investment, phase):
     if phase == 'upcoming':
         return (
             'Vencimento de investimento próximo',
-            f'{investment.description} vence em {due}. Confira o vencimento e planeje o destino do valor.',
+            f'{investment.display_name} vence em {due}. Confira o vencimento e planeje o destino do valor.',
             'normal',
         )
     return (
         'Investimento vencido: confira o dinheiro parado',
-        f'{investment.description} venceu em {due}. Confira o crédito no banco. '
+        f'{investment.display_name} venceu em {due}. Confira o crédito no banco. '
         'Se o valor ainda não foi reaplicado, há dinheiro parado na conta.',
         'urgent',
     )

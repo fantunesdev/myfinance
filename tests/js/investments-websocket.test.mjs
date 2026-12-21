@@ -30,7 +30,7 @@ function setup(userId = '1') {
 
 test('socket invalidates only changed revisions and retains existing shared messages', () => {
     const page = setup();
-    const key = 'myfinance:investments:v1:1:';
+    const key = 'myfinance:investments:v2:1:';
     page.sessionStorage.setItem(key + 'data', JSON.stringify({ data: { revision: 'a' } }));
     const socket = page.sockets[0]; assert.equal(socket.url, 'wss://test/ws/');
     socket.message({ type: 'investments.ready', revision: 'a' }); assert.equal(page.received.length, 0);
@@ -52,10 +52,10 @@ test('reconnects with backoff, avoids duplicate sockets and clears investment ca
     page.timers[0].fn(); assert.equal(page.sockets.length, 2);
     page.sockets[1].close(1006);
     assert.ok(page.timers[1].delay >= 2000 && page.timers[1].delay < 2200);
-    page.sessionStorage.setItem('myfinance:investments:v1:1:data', 'private');
+    page.sessionStorage.setItem('myfinance:investments:v2:1:data', 'private');
     page.sessionStorage.setItem('categories', 'keep');
     page.documentEvents.click({ target: { closest: () => true } });
-    assert.equal(page.storage['myfinance:investments:v1:1:data'], undefined);
+    assert.equal(page.storage['myfinance:investments:v2:1:data'], undefined);
     assert.equal(page.storage.categories, 'keep');
     assert.equal(page.timers[1].cancelled, true);
     page.timers[1].fn(); assert.equal(page.sockets.length, 2);

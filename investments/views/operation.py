@@ -41,7 +41,7 @@ class InvestmentOperationHistoryView(BaseView):
             economic = [m for m in movements if not wallet or m.investment_id != wallet.pk]
             total = sum((m.amount for m in economic), Decimal('0'))
             sources = list(operation.cash_allocations.all())
-            assets = list(dict.fromkeys(m.investment.description for m in economic))
+            assets = list(dict.fromkeys(m.investment.display_name for m in economic))
             evidence = []
             for reconciliation in operation.reconciliations.all():
                 evidence.extend(

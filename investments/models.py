@@ -81,60 +81,6 @@ class Asset(models.Model):
         unique_together = ('description', 'symbol', 'user')
 
 
-class InvestmentProduct(models.Model):
-    """Explicit institution product/portfolio grouping; custody lots remain intact."""
-    description = models.CharField(max_length=140)
-    user = models.ForeignKey(User, on_delete=models.PROTECT)
-    broker = models.ForeignKey(Broker, on_delete=models.PROTECT)
-    asset_type = models.CharField(max_length=30, choices=Asset.TYPE_CHOICES)
-    kind = models.CharField(max_length=20, choices=(('product', 'Produto'), ('portfolio', 'Carteira consolidada')), default='product')
-    key = models.CharField(max_length=100)
-    source_rules = models.JSONField(default=dict, blank=True)
-    valuation_policy = models.CharField(max_length=20,
-        choices=(('institution', 'Avaliação independente'), ('pluggy', 'Posição Pluggy')),
-        default='institution')
-    evidence = models.TextField()
-
-    def __str__(self):
-        return self.description
-
-    def clean(self):
-        super().clean()
-        if self.broker_id and self.user_id and self.broker.user_id != self.user_id:
-            raise ValidationError('O produto e o intermediário devem pertencer ao mesmo usuário.')
-        if not self.evidence.strip():
-            raise ValidationError({'evidence': 'Documente o agrupamento do produto.'})
-        allowed = {'type', 'subtype', 'rate', 'rateType', 'fixedAnnualRate', 'purchaseDate', 'dueDate', 'issuerCNPJ', 'code', 'isin'}
-        if not isinstance(self.source_rules, dict) or set(self.source_rules) - allowed:
-            raise ValidationError({'source_rules': 'Condições de produto inválidas.'})
-
-    class Meta:
-        constraints = [models.UniqueConstraint(fields=['user', 'broker', 'key'], name='unique_user_investment_product')]
-
-
-class ProductValuation(models.Model):
-    """Dated, evidenced assessment of an entire product, never an income flow."""
-    product = models.ForeignKey(InvestmentProduct, on_delete=models.PROTECT, related_name='valuations')
-    date = models.DateField()
-    value = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(0)])
-    basis = models.CharField(max_length=20, choices=(('gross', 'Bruto'), ('net', 'Líquido'), ('reported', 'Saldo informado')))
-    source = models.CharField(max_length=120)
-    evidence = models.TextField()
-    reference_key = models.CharField(max_length=100)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    def clean(self):
-        super().clean()
-        if not self.evidence.strip() or not self.source.strip():
-            raise ValidationError('Informe a origem e a evidência da avaliação.')
-        if self.product_id and self.product.valuation_policy != 'institution':
-            raise ValidationError('Este produto não usa avaliação independente.')
-
-    class Meta:
-        ordering = ['date', 'id']
-        constraints = [models.UniqueConstraint(fields=['product', 'reference_key'], name='unique_product_valuation_reference')]
-
-
 class InvestmentOperation(models.Model):
     """Economic operation that groups internal movements without replacing them."""
     KIND_CHOICES = (
@@ -209,7 +155,7 @@ class InvestmentOperationMovement(models.Model):
 
 
 class Investment(models.Model):
-    hidden_detail_fields = ('default_wallet_for', 'default_wallet_for_id', 'product', 'product_id')
+    hidden_detail_fields = ('default_wallet_for', 'default_wallet_for_id')
     STATUS_CHOICES = (
         ('active', 'Ativo'),
         ('closed', 'Encerrado'),
@@ -219,12 +165,13 @@ class Investment(models.Model):
         ('institution', 'Avaliação independente/manual'),
     )
 
-    product = models.ForeignKey(InvestmentProduct, null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name='lots')
-    description = models.CharField(max_length=140)
+    description = models.CharField(max_length=140, blank=True)
     asset = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name='investments')
     broker = models.ForeignKey(Broker, on_delete=models.PROTECT, related_name='investments')
     start_date = models.DateField()
     due_date = models.DateField(null=True, blank=True)
+    rate_type = models.CharField(max_length=40, blank=True)
+    rate = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(0)])
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='active')
     valuation_policy_override = models.CharField(
         max_length=20, choices=VALUATION_POLICY_CHOICES, null=True, blank=True
@@ -241,7 +188,22 @@ class Investment(models.Model):
     )
 
     def __str__(self):
-        return self.description
+        return self.display_name
+
+    @property
+    def display_name(self):
+        if self.description.strip():
+            return self.description.strip()
+        parts = [self.asset.description if self.asset_id else 'Investimento']
+        if self.start_date:
+            parts.append(self.start_date.strftime('%d/%m/%Y'))
+        if self.due_date:
+            parts.append(f'vence {self.due_date:%d/%m/%Y}')
+        if self.broker_id:
+            parts.append(self.broker.description)
+        if self.rate is not None:
+            parts.append(f'{self.rate_type} {self.rate}%'.strip())
+        return ' · '.join(parts)
 
     @property
     def accepts_pluggy_value(self):
@@ -249,9 +211,6 @@ class Investment(models.Model):
 
     @property
     def valuation_policy(self):
-        # Group assessments remain authoritative for every lot in that product.
-        if self.product_id:
-            return self.product.valuation_policy
         if self.valuation_policy_override:
             return self.valuation_policy_override
         from bank_sync.models import ExternalInvestment
@@ -262,11 +221,10 @@ class Investment(models.Model):
 
     def clean(self):
         super().clean()
-        if self.product_id and (self.product.user_id != self.user_id
-                or self.product.broker_id != self.broker_id
-                or self.product.asset_type != self.asset.asset_type
-                or self.default_wallet_for_id):
-            raise ValidationError('O lote deve corresponder ao proprietário, intermediário e categoria do produto.')
+        if self.asset_id and self.user_id and self.asset.user_id != self.user_id:
+            raise ValidationError('O ativo deve pertencer ao mesmo usuário.')
+        if self.broker_id and self.user_id and self.broker.user_id != self.user_id:
+            raise ValidationError('O intermediário deve pertencer ao mesmo usuário.')
 
     @property
     def status_label(self):

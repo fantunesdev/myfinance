@@ -4,13 +4,14 @@ const POSITION_TYPES = [...TYPES, 'currency', 'other'];
 export const MAX_AGE = 5 * 60 * 1000;
 
 export function normalizeState(state = {}) {
+    const openKeys = new Set([...POSITION_TYPES, ...(Array.isArray(state.openPositionTypes) ? state.openPositionTypes : []).filter(value => /^\d+$/.test(String(value)))]);
     return {
         assetType: TYPES.includes(state.assetType) ? state.assetType : '',
         chartMode: state.chartMode === 'interest' ? 'interest' : 'progression',
         showAllPositions: state.showAllPositions === true,
         showAllBrokers: state.showAllBrokers === true,
         openPositionTypes: Array.isArray(state.openPositionTypes)
-            ? [...new Set(state.openPositionTypes.filter(type => POSITION_TYPES.includes(type)))] : [],
+            ? [...new Set(state.openPositionTypes.filter(type => openKeys.has(type)))] : [],
     };
 }
 
@@ -46,10 +47,11 @@ export function validPayload(data, userId) {
     const series = value => Array.isArray(value) && value.every(item => item && typeof item.label === 'string'
         && typeof item.color === 'string' && Array.isArray(item.names) && Array.isArray(item.values)
         && item.names.length === item.values.length && item.values.every(numeric));
-    return data?.schema_version === 1 && String(data.user_id) === String(userId)
+    return data?.schema_version === 2 && String(data.user_id) === String(userId)
         && ['total', 'net_income', 'available_to_invest'].every(key => numeric(data.totals?.[key]))
         && Array.isArray(data.positions) && data.positions.every(item => item && Number.isInteger(item.id)
             && typeof item.label === 'string' && typeof item.asset_type === 'string'
+            && Number.isInteger(item.asset_id) && typeof item.asset === 'string'
             && typeof item.asset_type_label === 'string' && typeof item.broker === 'string'
             && typeof item.url === 'string' && item.url.startsWith('/') && !item.url.startsWith('//')
             && numeric(item.value) && numeric(item.quantity)
@@ -59,7 +61,7 @@ export function validPayload(data, userId) {
 }
 
 export function createInvestmentStore({ userId, apiUrl, storage, fetcher = (...args) => fetch(...args), now = Date.now }) {
-    const prefix = `myfinance:investments:v1:${userId}:`;
+    const prefix = `myfinance:investments:v2:${userId}:`;
     const read = key => { try { return JSON.parse(storage?.getItem(prefix + key) || 'null'); } catch { return null; } };
     const write = (key, value) => { try { storage?.setItem(prefix + key, JSON.stringify(value)); } catch { /* Memory cache remains usable. */ } };
     let cached = read('data');

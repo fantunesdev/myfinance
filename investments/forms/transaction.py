@@ -13,9 +13,6 @@ class InvestmentTransactionForm(UserFilteredModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        investment = cleaned.get('investment')
-        if cleaned.get('type') == 'atualizacao' and investment and investment.product_id and investment.product.valuation_policy == 'institution':
-            raise ValidationError('Atualize o saldo conferido na página do produto consolidado.')
         return cleaned
 
     class Meta:

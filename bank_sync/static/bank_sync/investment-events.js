@@ -465,6 +465,7 @@ function reviewForm(event, body, data, details) {
     const destination = choices([
         ['', 'Selecione o investimento de destino'],
         ...(event.investment_options || []).map(item => [String(item.id), item.label]),
+        ['new', 'Criar um novo investimento com dados da Pluggy'],
     ]);
     destination.id = `${key}-destination-select`;
     destination.required = true;
@@ -497,8 +498,23 @@ function reviewForm(event, body, data, details) {
     const destinationField = field(`${key}-destination`, 'Investimento de destino', destinationPicker);
     destinationField.querySelector('label').htmlFor = destinationSearch.id;
     destinationSection.append(destinationField);
-    if (!(event.investment_options || []).length) {
-        destinationSection.append(el('p', 'Cadastre primeiro o investimento em Investimentos para poder associar este evento.', 'reconciliation-help'));
+    const createFields = section();
+    const createAsset = choices([['', 'Selecione o ativo'], ...(event.asset_options || []).map(item => [String(item.id), item.label]), ['new', 'Criar novo ativo']]);
+    const createBroker = choices([['', 'Selecione a instituição'], ...(event.broker_options || []).map(item => [String(item.id), item.label])]);
+    if ((event.broker_options || []).length === 1) createBroker.value = String(event.broker_options[0].id);
+    const createAssetName = el('input'); createAssetName.type = 'text'; createAssetName.maxLength = 120;
+    createAssetName.value = event.asset_default || ''; createAssetName.placeholder = 'Nome do ativo, por exemplo LCI pré 180 dias';
+    const createDescription = el('input'); createDescription.type = 'text'; createDescription.maxLength = 140;
+    createDescription.placeholder = 'Nome opcional para esta aplicação';
+    const createAssetNameField = field(`${key}-new-asset-name`, 'Nome do novo ativo', createAssetName);
+    createAssetNameField.hidden = true;
+    createFields.append(field(`${key}-new-asset`, 'Ativo', createAsset), createAssetNameField, field(`${key}-new-broker`, 'Instituição', createBroker),
+        field(`${key}-new-description`, 'Descrição da aplicação (opcional)', createDescription),
+        el('p', 'Data inicial e vencimento serão preenchidos com os dados recebidos quando disponíveis. A posição externa e seu identificador serão preservados.', 'reconciliation-help'));
+    createFields.hidden = true;
+    destinationSection.append(createFields);
+    if (!(event.investment_options || []).length && !(event.asset_options || []).length) {
+        destinationSection.append(el('p', 'Cadastre primeiro um ativo do tipo correspondente em Investimentos, ou escolha outro evento para revisar.', 'reconciliation-help'));
     }
     form.append(destinationSection);
     if (linkOption?.disabled) form.append(el('p', 'Vínculo indisponível: não há lançamentos do tipo esperado para este investimento até sete dias antes ou depois do evento. Uma avaliação de saldo não é o registro da operação.', 'reconciliation-help'));
@@ -633,13 +649,17 @@ function reviewForm(event, body, data, details) {
             purchaseTotal.textContent = `Compras selecionadas: ${amount([...selected.values()].reduce((sum, item) => sum + Number(item.facts.netAmount ?? item.facts.amount), 0))}. Confira a soma com o débito e os custos comprovados.`;
         }
         const needsGroup = applying && (transfer || (event.kind === 'buy' && groupInput?.checked)) && !grouped;
-        const needsDestination = applying && event.mapped === false && (!destination.value || !(event.investment_options || []).length);
+        const creating = destination.value === 'new';
+        createFields.hidden = !creating;
+        createAssetNameField.hidden = createAsset.value !== 'new';
+        const needsDestination = applying && event.mapped === false
+            && (!destination.value || (creating ? (!createAsset.value || (createAsset.value === 'new' && !createAssetName.value.trim()) || !createBroker.value) : !(event.investment_options || []).length));
         const blockedBy = [];
         if (submitting) blockedBy.push('submitting');
         if (!action.value) blockedBy.push('action');
         if (needsGroup) blockedBy.push('group');
         if (event.mapped === false && action.value === 'link') blockedBy.push('investment-link');
-        if (needsDestination) blockedBy.push((event.investment_options || []).length ? 'investment-destination' : 'no-investment-options');
+        if (needsDestination) blockedBy.push((event.investment_options || []).length || creating ? 'investment-destination' : 'no-investment-options');
         const disabled = blockedBy.length > 0;
         submit.dataset.blockedBy = blockedBy.join(',');
         submit.dataset.destination = destination.value;
@@ -648,7 +668,8 @@ function reviewForm(event, body, data, details) {
         submit.disabled = disabled;
         submitHelp.hidden = !disabled || submitting;
         submitHelp.textContent = !action.value ? 'Escolha como deseja resolver o evento.'
-            : needsDestination && !(event.investment_options || []).length ? 'Não há investimento ativo em BRL disponível para associar. Cadastre ou ative o investimento antes de registrar.'
+            : needsDestination && creating && createAsset.value === 'new' && !createAssetName.value.trim() ? 'Informe um nome para o novo ativo.'
+                : needsDestination && !creating && !(event.investment_options || []).length ? 'Não há investimento ativo sem vínculo com a Pluggy disponível. Use “Criar um novo investimento” ou cadastre outro investimento.'
                 : needsDestination ? 'Selecione o investimento de destino no início deste formulário para liberar o registro.'
                     : needsGroup ? (transfer ? 'Selecione as duas pontas da transferência.' : 'Marque outra compra na lista do grupo ou desmarque “Agrupar com outras compras”.')
                         : event.mapped === false && action.value === 'link' ? 'Associe o evento a um investimento antes de vincular um lançamento.' : '';
@@ -661,6 +682,8 @@ function reviewForm(event, body, data, details) {
         if (action.value !== 'apply' && selected.has(event.id)) clearSelection();
         refresh();
     }); classification.addEventListener('change', refresh); destination.addEventListener('change', refresh);
+    createAsset.addEventListener('change', refresh); createBroker.addEventListener('change', refresh);
+    createAssetName.addEventListener('input', refresh);
     cash.addEventListener('change', refresh); existing.addEventListener('change', refresh);
     if (event.state === 'new' && ['buy', 'transfer'].includes(event.kind) && event.mapped !== false) {
         const group = el('label', undefined, 'reconciliation-group');
@@ -722,7 +745,10 @@ function reviewForm(event, body, data, details) {
                 events: grouped ? [...selected.values()].map(item => ({ id: item.id, revision: item.revision })) : [],
                 movement_ids: !existingSection.hidden ? checkedIds(existing) : [],
                 cash_ids: !cashSection.hidden ? checkedIds(cash) : [],
-                investment_id: action.value === 'apply' && event.mapped === false ? destination.value : null,
+                investment_id: action.value === 'apply' && event.mapped === false && destination.value !== 'new' ? destination.value : null,
+                create_investment: action.value === 'apply' && destination.value === 'new'
+                    ? { asset_id: createAsset.value, asset_description: createAssetName.value,
+                        broker_id: createBroker.value, description: createDescription.value } : null,
                 allocations, principal: !principalSection.hidden ? principal.value : null,
                 kind: !classificationSection.hidden ? classification.value : null,
                 shared_cost: !feeSection.hidden ? sharedCost.value || '0' : '0',

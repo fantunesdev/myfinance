@@ -143,7 +143,8 @@ def bootstrap(connection, source, event):
         raise ValidationError('Nome do título ausente ou inválido.')
     asset_type = 'variable_income' if equity else 'fixed_income'
     symbol = name if equity else ''
-    asset, _ = Asset.objects.get_or_create(user=connection.user, description=name, symbol=symbol,
+    asset_name = name if equity else str(facts.get('subtype') or 'Renda fixa').strip().upper()
+    asset, _ = Asset.objects.get_or_create(user=connection.user, description=asset_name, symbol=symbol,
         defaults={'asset_type': asset_type, 'currency': 'BRL', 'income_behavior': 'dividend' if equity else 'interest'})
     if asset.asset_type != asset_type or asset.currency != 'BRL':
         raise ValidationError('O ativo existente tem classificação diferente da posição recebida.')
@@ -152,13 +153,11 @@ def bootstrap(connection, source, event):
     except ValueError:
         raise ValidationError('A data de vencimento do título é inválida.') from None
     inv = Investment.objects.create(user=connection.user, asset=asset, broker_id=next(iter(brokers)),
-        description=f'{name} · {when.isoformat()}', start_date=when,
+        description='', start_date=when,
         due_date=due.date() if due else None,
+        rate_type=str(facts.get('rateType') or '').strip(),
+        rate=facts.get('rate') if facts.get('rate') is not None else facts.get('fixedAnnualRate'),
         notes=f'Cadastro pela integração. Identificador externo: {source.external_id}')
-    from investments.services.products import assign_product, ensure_unclassified_opening_is_not_already_assessed
-    assign_product(inv, facts)
-    if not inv.product_id:
-        ensure_unclassified_opening_is_not_already_assessed(connection.user, inv.broker, inv.asset.asset_type, when)
     source.investment = inv
     source.save(update_fields=['investment'])
     return normalized, reference

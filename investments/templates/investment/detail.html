@@ -3,7 +3,7 @@
 {% load custom_filters %}
 {% load custom_tags %}
 
-{% block title %}{% if delete %}Excluir Investimento{% else %}{{ instance.description }}{% endif %}{% endblock %}
+{% block title %}{% if delete %}Excluir Investimento{% else %}{{ instance.display_name }}{% endif %}{% endblock %}
 
 {% block styles %}
     <link rel="stylesheet" href="{% static 'css/investments.css' %}?v=detail-2">
@@ -14,12 +14,11 @@
         <form method="post">
             <header class="box-header investment-detail-header">
                 {% if delete %}
-                    <h3>Atenção! Você está prestes a excluir {{ instance.description }}. Esta operação é irreversível.</h3>
+                    <h3>Atenção! Você está prestes a excluir {{ instance.display_name }}. Esta operação é irreversível.</h3>
                 {% else %}
                     <div>
                         <a href="{% url 'investments_dashboard' %}" class="investment-detail-back">← Carteira</a>
-                        <h2>{{ instance.description }}</h2>
-                        {% if instance.product_id %}<a href="{% url 'detail_investment_product' instance.product_id %}" class="investment-detail-product-link">{{ instance.product }} · ver produto consolidado</a>{% endif %}
+                        <h2>{{ instance.display_name }}</h2>
                     </div>
                 {% endif %}
             </header>
@@ -45,6 +44,7 @@
                             <div><span>Status</span><strong class="investment-detail-status" data-status="{{ instance.status }}">{{ instance.get_status_display }}</strong></div>
                             <div><span>Data inicial</span><strong>{{ instance.start_date|date:'d/m/Y' }}</strong></div>
                             {% if instance.due_date %}<div><span>Vencimento</span><strong>{{ instance.due_date|date:'d/m/Y' }}</strong></div>{% endif %}
+                            {% if instance.rate is not None %}<div><span>Taxa contratada</span><strong>{{ instance.rate }}%{% if instance.rate_type %} · {{ instance.rate_type }}{% endif %}</strong></div>{% endif %}
                             {% if instance.asset.asset_type == 'variable_income' or instance.asset.asset_type == 'crypto' %}
                                 <div><span>Quantidade</span><strong>{{ position.quantity|format_quantity }}</strong></div>
                                 <div><span>Preço médio</span><strong>{% if average_purchase_price is None %}—{% elif average_purchase_price < 0.01 %}R$ {{ average_purchase_price|floatformat:'8g' }}{% else %}{{ average_purchase_price|to_reais }}{% endif %}</strong></div>

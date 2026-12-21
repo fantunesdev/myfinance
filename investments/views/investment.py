@@ -23,7 +23,7 @@ class InvestmentView(InvestmentCrudView):
     service = InvestmentService
     redirect_url = reverse_lazy('investments_dashboard')
     column_names = ['Descrição', 'Ativo', 'Broker', 'Status']
-    list_fields = ['description', 'asset', 'broker', 'status_label']
+    list_fields = ['display_name', 'asset', 'broker', 'status_label']
 
     def __init__(self):
         super().__init__()

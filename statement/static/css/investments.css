@@ -432,22 +432,15 @@
     overflow-wrap: anywhere;
 }
 
-.investment-detail-back,
-.investment-detail-product-link {
+.investment-detail-back {
     color: #cf9ca2;
     font-size: 13px;
     text-decoration: none;
 }
 
-.investment-detail-back:hover,
-.investment-detail-product-link:hover {
+.investment-detail-back:hover {
     color: #f1d4d8;
     text-decoration: underline;
-}
-
-.investment-detail-product-link {
-    display: inline-block;
-    margin-top: 3px;
 }
 
 .investment-detail-body {

@@ -24,7 +24,7 @@ def dashboard_payload(user, revision):
     }
     broker_values = dict(dashboard['by_broker'])
     payload = {
-        'schema_version': 1,
+        'schema_version': 2,
         'user_id': user.pk,
         'revision': revision,
         'generated_at': timezone.now().isoformat(),
@@ -41,15 +41,17 @@ def dashboard_payload(user, revision):
         'positions': [
             {
                 'id': position['investment'].pk,
-                'label': position.get('label', str(position['investment'])),
+                'label': position['investment'].display_name,
+                'asset_id': position['asset'].pk,
+                'asset': position['asset'].description,
                 'asset_type': position['asset_type'],
                 'asset_type_label': position['asset_type_label'],
                 'broker': str(position['broker']),
                 'quantity': str(position['quantity']),
                 'value': str(position['value']),
-                'url': reverse('detail_investment_product', args=[position['product'].pk]) if position.get('product') else reverse('detail_investment', args=[position['investment'].pk]),
-                'lot_count': len(position.get('lots', [position])),
-                'is_portfolio': position.get('product') is not None and position['product'].kind == 'portfolio',
+                'url': reverse('detail_investment', args=[position['investment'].pk]),
+                'lot_count': 1,
+                'is_portfolio': False,
                 'valuation': valuation_metadata(position, external_by_investment.get(position['investment'].pk)),
             }
             for position in positions
@@ -111,7 +113,7 @@ def dashboard_payload(user, revision):
             connection__user=user, state__in=['new', 'historical', 'conflict']
         ).count()
     for position, record in zip(positions, payload['positions']):
-        price = None if position.get('product') else InvestmentService.get_average_purchase_price(position['investment'])
+        price = InvestmentService.get_average_purchase_price(position['investment'])
         record['average_purchase_price'] = str(price) if price is not None else None
     return payload
 

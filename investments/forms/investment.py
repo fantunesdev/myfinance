@@ -10,9 +10,6 @@ class InvestmentForm(UserFilteredModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance.pk and self.instance.product_id:
-            self.fields.pop('valuation_policy_override', None)
-
     class Meta:
         model = Investment
         exclude = ['user']
@@ -22,6 +19,8 @@ class InvestmentForm(UserFilteredModelForm):
             'broker': 'Broker',
             'start_date': 'Data inicial',
             'due_date': 'Vencimento',
+            'rate_type': 'Indexador ou modalidade da taxa',
+            'rate': 'Taxa contratada (%)',
             'status': 'Status',
             'valuation_policy_override': 'Fonte do saldo (opcional)',
             'notes': 'Anotações',

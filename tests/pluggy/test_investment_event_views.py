@@ -279,6 +279,19 @@ class InvestmentEventListTests(TestCase):
     def test_unmapped_event_offers_only_owned_active_investments_as_explicit_destinations(self):
         self.source.investment = None
         self.source.save(update_fields=['investment'])
+        ExternalInvestment.objects.create(
+            connection=self.connection, external_id=uuid4(), investment=self.investment, facts={'name': 'TEST3'}
+        )
+        available = Investment.objects.create(
+            user=self.user, asset=self.investment.asset, broker=self.investment.broker,
+            description='Outra aplicação', start_date=date(2026, 10, 1),
+        )
+        Investment.objects.create(
+            user=self.other, asset=Asset.objects.create(
+                user=self.other, description='Outro ativo', asset_type='fixed_income'
+            ), broker=InvestmentTransactionService.get_or_create_default_wallet(self.other).broker,
+            description='Investimento de outra pessoa', start_date=date(2026, 10, 1),
+        )
         event = self.event('new', type='BUY')
 
         status, data = self.get()
@@ -286,4 +299,40 @@ class InvestmentEventListTests(TestCase):
         row = next(item for item in data['events'] if item['id'] == event.pk)
         self.assertEqual(status, 200)
         self.assertFalse(row['mapped'])
-        self.assertEqual(row['investment_options'], [{'id': self.investment.pk, 'label': f'{self.investment.description} · Renda variável · {self.investment.broker.description}'}])
+        self.assertEqual([item['id'] for item in row['investment_options']], [available.pk])
+        self.assertIn('início 01/10/2026', row['investment_options'][0]['label'])
+
+    def test_fixed_income_candidates_use_dates_rate_and_original_principal(self):
+        self.source.investment = None
+        self.source.facts = {
+            'type': 'FIXED_INCOME', 'name': 'LCI BANCO',
+            'purchaseDate': '2026-12-07T00:00:00Z', 'dueDate': '2027-12-07T00:00:00Z',
+            'amountOriginal': 1000, 'rateType': 'CDI', 'rate': 100,
+        }
+        self.source.save(update_fields=['investment', 'facts'])
+        ExternalInvestment.objects.create(
+            connection=self.connection, external_id=uuid4(), investment=self.investment, facts={'type': 'EQUITY'}
+        )
+        asset = Asset.objects.create(user=self.user, description='LCI pré 360 dias', asset_type='fixed_income')
+        exact = Investment.objects.create(
+            user=self.user, asset=asset, broker=self.investment.broker, description='',
+            start_date=date(2026, 12, 7), due_date=date(2027, 12, 7), rate_type='CDI', rate=100,
+        )
+        InvestmentTransaction.objects.create(
+            user=self.user, investment=exact, date=date(2026, 12, 7), type='aporte', amount=1000
+        )
+        mismatched = Investment.objects.create(
+            user=self.user, asset=asset, broker=self.investment.broker, description='Outra taxa',
+            start_date=date(2026, 12, 7), due_date=date(2027, 12, 7), rate_type='CDI', rate=99,
+        )
+        InvestmentTransaction.objects.create(
+            user=self.user, investment=mismatched, date=date(2026, 12, 7), type='aporte', amount=1000
+        )
+        event = self.event('new', type='BUY')
+
+        status, data = self.get()
+
+        row = next(item for item in data['events'] if item['id'] == event.pk)
+        self.assertEqual(status, 200)
+        self.assertEqual([item['id'] for item in row['investment_options']], [exact.pk])
+        self.assertIn('aplicado R$ 1.000,00', row['investment_options'][0]['label'])

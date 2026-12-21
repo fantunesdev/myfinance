@@ -308,20 +308,23 @@ function renderPositionGroups(positions) {
     container.replaceChildren();
     const grouped = new Map();
     for (const position of positions) {
-        if (!grouped.has(position.asset_type)) grouped.set(position.asset_type, []);
-        grouped.get(position.asset_type).push(position);
+        if (!grouped.has(position.asset_id)) grouped.set(position.asset_id, { type: position.asset_type, label: position.asset, entries: [] });
+        grouped.get(position.asset_id).entries.push(position);
     }
     const order = Object.keys(typeLabels);
-    const groups = [...grouped].sort(([left], [right]) => order.indexOf(left) - order.indexOf(right));
-    for (const [type, entries] of groups) {
+    const groups = [...grouped].sort(([, left], [, right]) => order.indexOf(left.type) - order.indexOf(right.type)
+        || left.label.localeCompare(right.label, 'pt-BR'));
+    for (const [assetId, group] of groups) {
+        const { type, entries } = group;
         const details = document.createElement('details');
         details.className = 'investment-position-group';
+        details.dataset.assetId = assetId;
         details.dataset.assetType = type;
-        details.open = state.openPositionTypes.includes(type);
+        details.open = state.openPositionTypes.includes(String(assetId)) || state.openPositionTypes.includes(type);
         const summary = document.createElement('summary');
         const label = document.createElement('span');
         label.className = 'investment-position-group-label';
-        label.textContent = typeLabels[type] || entries[0].asset_type_label;
+        label.textContent = group.label;
         summary.appendChild(label);
         const total = document.createElement('strong');
         total.textContent = money.format(entries.reduce((sum, position) => sum + Number(position.value), 0));
@@ -375,9 +378,14 @@ function renderPositionGroups(positions) {
             // Ignore queued events from elements replaced by a refresh/filter.
             if (!container.contains(details)) return;
             const open = new Set(state.openPositionTypes);
-            if (open.has(type) === details.open) return;
-            if (details.open) open.add(type);
-            else open.delete(type);
+            if (open.has(type)) {
+                open.delete(type);
+                for (const item of positions) if (item.asset_type === type) open.add(String(item.asset_id));
+            }
+            const key = String(assetId);
+            if (open.has(key) === details.open) return;
+            if (details.open) open.add(key);
+            else open.delete(key);
             state = store.setState({ ...state, openPositionTypes: [...open] });
             syncUrl(true);
         });
@@ -460,7 +468,11 @@ function syncUrl(replace = false) {
 function changeState(change, push = true) {
     const previous = state;
     const next = { ...state, ...change };
-    if (push && change.assetType) {
+    if (push && change.assetType && dashboard) {
+        next.openPositionTypes = [...new Set(dashboard.positions
+            .filter(position => position.asset_type === change.assetType)
+            .map(position => String(position.asset_id)))];
+    } else if (push && change.assetType) {
         next.openPositionTypes = [change.assetType];
     }
     state = store.setState(next);

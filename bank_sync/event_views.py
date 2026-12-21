@@ -1,5 +1,5 @@
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from math import ceil
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Count, Prefetch
 from django.http import JsonResponse
 from django.shortcuts import render
+from django.utils.dateparse import parse_date, parse_datetime
 from django.views.decorators.http import require_POST, require_GET
 from bank_sync.models import (
     BankConnection,
@@ -19,12 +20,74 @@ from bank_sync.models import (
 from bank_sync.views import api_errors, body
 from bank_sync.cash_reviews import bank_rows as cash_rows, candidates as cash_movements, review_cash
 from bank_sync.investment_events import reconcile, classify, event_date, operation_for, legacy_link_candidates
-from investments.models import Investment, InvestmentTransaction
+from investments.models import Asset, Broker, Investment, InvestmentTransaction
 
 
 @login_required
 def event_page(request):
     return render(request, 'bank_sync/investment_events.html')
+
+
+def _destination_candidates(user, source):
+    facts = source.facts
+    investments = Investment.objects.filter(
+        user=user, status='active', asset__currency='BRL'
+    ).exclude(default_wallet_for__isnull=False).exclude(pluggy_source__isnull=False)
+    linked_brokers = set(
+        source.connection.investments.filter(investment__isnull=False)
+        .values_list('investment__broker_id', flat=True)
+    )
+    if len(linked_brokers) == 1:
+        investments = investments.filter(broker_id=next(iter(linked_brokers)))
+    source_type = facts.get('type')
+    expected_asset_type = {'EQUITY': 'variable_income', 'FIXED_INCOME': 'fixed_income'}.get(source_type)
+    if expected_asset_type:
+        investments = investments.filter(asset__asset_type=expected_asset_type)
+    if source_type == 'EQUITY' and facts.get('name'):
+        investments = investments.filter(asset__symbol=str(facts['name']).strip().upper())
+
+    start_raw = str(facts.get('purchaseDate') or '')
+    due_raw = str(facts.get('dueDate') or '')
+    start = parse_datetime(start_raw) or parse_date(start_raw)
+    due = parse_datetime(due_raw) or parse_date(due_raw)
+    start = start.date() if hasattr(start, 'date') else start
+    due = due.date() if hasattr(due, 'date') else due
+    rate_type = str(facts.get('rateType') or '').strip().casefold()
+    external_rate = facts.get('rate') if facts.get('rate') is not None else facts.get('fixedAnnualRate')
+    try:
+        external_rate = Decimal(str(external_rate)) if external_rate is not None else None
+    except (InvalidOperation, ValueError, TypeError):
+        external_rate = None
+    original = facts.get('amountOriginal')
+    try:
+        original = Decimal(str(original)) if original is not None else None
+    except (InvalidOperation, ValueError, TypeError):
+        original = None
+
+    results = []
+    for investment in investments.select_related('asset', 'broker').prefetch_related('transactions'):
+        if start and investment.start_date != start:
+            continue
+        if due and investment.due_date != due:
+            continue
+        if rate_type and investment.rate_type and rate_type != investment.rate_type.casefold():
+            continue
+        if external_rate is not None and investment.rate is not None and external_rate != investment.rate:
+            continue
+        initial = [m for m in investment.transactions.all() if m.type == 'aporte' and (not start or m.date == start)]
+        principal = sum((m.amount for m in initial), Decimal('0')) if initial else None
+        if original is not None and principal is not None and original != principal:
+            continue
+        details = [investment.display_name, investment.asset.get_asset_type_display(), investment.broker.description]
+        details.append(f'início {investment.start_date:%d/%m/%Y}')
+        if investment.due_date:
+            details.append(f'vence {investment.due_date:%d/%m/%Y}')
+        if principal is not None:
+            details.append(f'aplicado R$ {principal:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.'))
+        if investment.rate is not None:
+            details.append(f'{investment.rate_type} {investment.rate}%'.strip())
+        results.append({'id': investment.pk, 'label': ' · '.join(details)})
+    return results
 
 
 @login_required
@@ -98,16 +161,16 @@ def event_list(request):
         sources = [s for s in event.investments.all() if s.connection_id == event.connection_id]
         owned_sources = [s for s in sources if s.investment_id and s.investment.user_id == request.user.pk]
         investment_options = []
+        asset_options = []
         if len(sources) == 1 and sources[0].investment_id is None:
-            investment_options = [
-                {
-                    'id': investment.pk,
-                    'label': f'{investment.description} · {investment.asset.get_asset_type_display()} · {investment.broker.description}',
-                }
-                for investment in Investment.objects.filter(
-                    user=request.user, status='active', asset__currency='BRL',
-                ).exclude(default_wallet_for__isnull=False).select_related('asset', 'broker').order_by('description')
+            investment_options = _destination_candidates(request.user, sources[0])
+            asset_type = 'variable_income' if sources[0].facts.get('type') == 'EQUITY' else 'fixed_income'
+            asset_options = [
+                {'id': asset.pk, 'label': f'{asset.description} · {asset.get_asset_type_display()}', 'type': asset.asset_type}
+                for asset in Asset.objects.filter(user=request.user, asset_type=asset_type, currency='BRL').order_by('description')
             ]
+            asset_default = (str(sources[0].facts.get('name') or '').strip() if asset_type == 'variable_income'
+                             else str(sources[0].facts.get('subtype') or 'Renda fixa').strip())
         when = event_date(event.facts)
         source_kind = classify(event.facts)[0]
         op = operation_for(event)
@@ -174,10 +237,13 @@ def event_list(request):
             'facts': event.facts,
             'mapped': len(sources) == 1 and len(owned_sources) == 1,
             'investment_options': investment_options,
+            'asset_options': asset_options,
+            'asset_default': asset_default if len(sources) == 1 and sources[0].investment_id is None else '',
+            'broker_options': [{'id': broker.pk, 'label': broker.description} for broker in Broker.objects.filter(user=request.user)],
             'candidates': [{**m, 'description': m['notes']} for m in candidates],
             'cash_candidates': cash_candidates,
             'titles': [
-                s.investment.description if s in owned_sources else s.facts.get('name') or 'Investimento a identificar'
+                s.investment.display_name if s in owned_sources else s.facts.get('name') or 'Investimento a identificar'
                 for s in sources
             ],
             'operation': {
@@ -196,7 +262,7 @@ def event_list(request):
                     'type': m.type,
                     'amount': m.amount,
                     'current_value': m.current_value,
-                    'investment': m.investment.description,
+                    'investment': m.investment.display_name,
                 }
                 for m in op.movements.all()
             ]
@@ -242,13 +308,13 @@ def event_list(request):
                 'previously_reviewed': not review and cash.reviews.exists(),
                 'purchase_options': purchase_options(cash) if not review else [],
                 'maturity_options': maturity_options(cash) if not review else [],
-                'trade': {'id': trade.pk, 'state': trade.state, 'investment': trade.investment.description,
+                'trade': {'id': trade.pk, 'state': trade.state, 'investment': trade.investment.display_name,
                           'symbol': trade.investment.asset.symbol, 'quantity': format(trade.quantity, 'f'),
-                          'amount': str(trade.amount), 'source': trade.source.investment.description} if trade else None,
+                          'amount': str(trade.amount), 'source': trade.source.investment.display_name} if trade else None,
                 'candidates': [
                     {'id': m.pk, 'date': m.date, 'amount': m.amount,
                      'type': m.type, 'current_value': m.current_value,
-                     'investment': m.investment.description, 'broker': m.investment.broker.description}
+                     'investment': m.investment.display_name, 'broker': m.investment.broker.description}
                     for m in (review.movements.select_related('investment__broker').all()
                               if review else cash_movements(request.user, cash))
                 ],
@@ -343,6 +409,7 @@ def enqueue(request):
 @login_required
 @require_POST
 @api_errors
+@transaction.atomic
 def review(request, pk):
     data = body(request)
     if len(data.get('events', [])) > 1:
@@ -376,6 +443,51 @@ def review(request, pk):
             data.get('evidence', ''),
         )
         return JsonResponse({'operation_id': op.pk})
+    investment_id = data.get('investment_id')
+    create_data = data.get('create_investment') if data.get('action') == 'apply' else None
+    if create_data:
+        event = InvestmentEvent.objects.select_related('connection').get(pk=pk, connection__user=request.user)
+        source = event.investments.select_for_update().filter(connection=event.connection, investment__isnull=True).first()
+        if not source:
+            raise ValidationError('A posição Pluggy já foi associada ou não está disponível para cadastro.')
+        source_type = source.facts.get('type')
+        expected_type = 'variable_income' if source_type == 'EQUITY' else 'fixed_income'
+        try:
+            if str(create_data.get('asset_id')) == 'new':
+                description = str(create_data.get('asset_description') or '').strip()
+                if not description:
+                    raise ValidationError('Informe o nome do ativo que vai agrupar esta posição.')
+                symbol = str(source.facts.get('name') or '').strip().upper() if expected_type == 'variable_income' else ''
+                asset, _ = Asset.objects.get_or_create(
+                    user=request.user, description=description, symbol=symbol,
+                    defaults={'asset_type': expected_type, 'currency': 'BRL',
+                              'income_behavior': 'dividend' if expected_type == 'variable_income' else 'interest'},
+                )
+            else:
+                asset = Asset.objects.get(pk=int(create_data['asset_id']), user=request.user, currency='BRL')
+            broker = Broker.objects.get(pk=int(create_data['broker_id']), user=request.user)
+        except (KeyError, TypeError, ValueError, Asset.DoesNotExist, Broker.DoesNotExist):
+            raise ValidationError('Selecione um ativo e um intermediário válidos.') from None
+        if asset.asset_type != expected_type:
+            raise ValidationError('O tipo do ativo não corresponde à posição recebida da Pluggy.')
+        acquired_raw = str(source.facts.get('purchaseDate') or '')
+        due_raw = str(source.facts.get('dueDate') or '')
+        acquired = parse_datetime(acquired_raw) or parse_date(acquired_raw)
+        due = parse_datetime(due_raw) or parse_date(due_raw)
+        raw_rate = source.facts.get('rate')
+        if raw_rate is None:
+            raw_rate = source.facts.get('fixedAnnualRate')
+        investment = Investment(
+            user=request.user, asset=asset, broker=broker,
+            description=str(create_data.get('description') or '').strip(),
+            start_date=acquired.date() if hasattr(acquired, 'date') else acquired or event_date(event.facts),
+            due_date=due.date() if hasattr(due, 'date') else due,
+            rate_type=str(source.facts.get('rateType') or '').strip(),
+            rate=raw_rate,
+        )
+        investment.full_clean()
+        investment.save()
+        investment_id = investment.pk
     op = reconcile(
         request.user,
         pk,
@@ -388,6 +500,6 @@ def review(request, pk):
         expected_kind=data.get('kind'),
         allocations=data.get('allocations', []),
         cash_ids=data.get('cash_ids', []),
-        investment_id=data.get('investment_id'),
+        investment_id=investment_id,
     )
     return JsonResponse({'operation_id': op.pk if op else None})
