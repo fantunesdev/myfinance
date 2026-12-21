@@ -1,7 +1,7 @@
 import * as stackedAreaChart from '../layout/elements/staked-area-chart.js';
 import * as doughnutChart from '../layout/elements/doughnut-chart.js';
 import { investmentChartCategories, progressionWithInvestmentColors, investmentRedGradient } from '../layout/elements/investment-chart-colors.js';
-import { createInvestmentStore, stateFromUrl, stateUrl, DEFAULT_STATE } from '../data/investments-store.js';
+import { createInvestmentStore, stateFromUrl, stateUrl, DEFAULT_STATE } from '../data/investments-store.js?v=3';
 
 const config = JSON.parse(document.getElementById('investment-dashboard-config').textContent);
 let storage;
