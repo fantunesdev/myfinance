@@ -182,7 +182,11 @@ function getAllocationData() {
                 .reduce((sum, position) => sum + Number(position.value), 0),
         }));
     }
-    const labels = entries.map(entry => entry.label);
+    const labels = entries.map(entry => selectedAsset?.asset_type === 'fixed_income' && entry.start_date
+        ? new Intl.DateTimeFormat('pt-BR', {
+            day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC',
+        }).format(new Date(`${entry.start_date}T12:00:00Z`))
+        : entry.label);
     const values = entries.map(entry => Math.max(0, Number(entry.value) || 0));
     const colors = selectedType
         ? entries.map((entry, index) => investmentRedGradient(index, entries.length))
