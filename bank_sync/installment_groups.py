@@ -15,7 +15,10 @@ def installment_bundle(row):
             or type(facts.get('total')) is not int or type(facts.get('number')) is not int
             or not 1 <= facts['number'] <= facts['total'] <= 120):
         return []
+    # Ignored source occurrences were explicitly removed from the user's review
+    # set. They must not keep the remaining, unambiguous installments apart.
     rows = list(ExternalTransaction.objects.filter(account=row.account, fingerprint=row.fingerprint)
+                .exclude(state='ignored')
                 .select_related('transaction', 'account__card').order_by('pk'))
     sequences, cycles = set(), set()
     tolerance = Decimal('.01') * max(1, facts['total'] - 1)
@@ -36,6 +39,26 @@ def installment_bundle(row):
         if due:
             cycles.add(due.year * 12 + due.month - seq)
     return rows if len(cycles) <= 1 else []
+
+
+def duplicate_installment_sequences(row):
+    """Return repeated source sequence numbers that still need user review."""
+    facts = row.facts
+    if (facts.get('payment_type') != 'INSTALLMENT' or not row.fingerprint
+            or type(facts.get('total')) is not int or type(facts.get('number')) is not int):
+        return ()
+    rows = ExternalTransaction.objects.filter(
+        account=row.account, fingerprint=row.fingerprint
+    ).exclude(state='ignored').values_list('facts', flat=True)
+    counts = {}
+    for other in rows:
+        if (other.get('payment_type') != 'INSTALLMENT'
+                or other.get('total') != facts['total']):
+            continue
+        number = other.get('number')
+        if type(number) is int and 1 <= number <= facts['total']:
+            counts[number] = counts.get(number, 0) + 1
+    return tuple(sorted(number for number, count in counts.items() if count > 1))
 
 
 @transaction.atomic

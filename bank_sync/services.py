@@ -489,6 +489,17 @@ def confirm(user, row_id, revision, action, data, *, reconcile_group=True):
             type(current) is not int or type(total) is not int or not 1 <= current <= total <= 120
         ):
             raise ValidationError("Dados de parcelamento incompletos ou inválidos.")
+        if facts["payment_type"] == "INSTALLMENT":
+            from .installment_groups import duplicate_installment_sequences
+
+            duplicates = duplicate_installment_sequences(row)
+            if duplicates:
+                numbers = ", ".join(str(number) for number in duplicates)
+                raise ValidationError(
+                    f"Há mais de uma ocorrência Pluggy para as parcelas {numbers}. "
+                    "Nenhum lançamento foi criado. Ignore as cópias que não pertencem "
+                    "à compra; depois cadastre as ocorrências restantes."
+                )
         if facts["payment_type"] == "SINGLE":
             current, total = 0, 0
         target = Transaction(
