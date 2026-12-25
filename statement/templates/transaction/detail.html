@@ -4,7 +4,7 @@
 {% block title %}{% if 'remover' in request.path %}Excluir Lançamento{% else %}Detalhar Lançamento{% endif %}{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{% static 'css/transaction-detail.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'css/transaction-detail.css' %}?v=5">
 {% endblock %}
 
 {% block content %}
@@ -22,12 +22,41 @@
                     </div>
                 </div>
                 <div class="transaction-detail-amount">
+                    {% if instance.product_purchase and not instance.product_item %}
+                    <span>Compra agrupadora</span>
+                    <strong>{{ instance.product_purchase.imported_total|to_reais }}</strong>
+                    <small>total informado pela Pluggy</small>
+                    {% else %}
                     <span>Valor do lançamento</span>
                     <strong class="{% if instance.type == 'entrada' %}is-income{% endif %}">{{ instance.value|to_reais }}</strong>
                     <small>{{ instance.currency }}</small>
+                    {% endif %}
                 </div>
             </div>
         </div>
+
+        {% if instance.product_purchase and not instance.product_item and instance.product_purchase.anchor_transaction_id == instance.id %}
+        <section class="box box-primary transaction-detail-panel transaction-detail-extra" id="pluggy-product-editor"
+                 data-url="{% url 'pluggy_product_items' instance.product_purchase_id %}"
+                 data-save-url="{% url 'pluggy_product_items_save' instance.product_purchase_id %}">
+            <div class="box-header"><h2 class="box-title">Produtos desta compra</h2></div>
+            <div class="box-body">
+                {% csrf_token %}
+                <p>O total importado foi {{ instance.product_purchase.imported_total|to_reais }}. Os produtos abaixo entram nos relatórios pela soma dos valores informados.</p>
+                <div id="pluggy-product-items" aria-live="polite"></div>
+                <button type="button" class="btn btn-default" id="pluggy-add-product">Adicionar produto</button>
+                <button type="button" class="btn btn-primary" id="pluggy-save-products">Salvar produtos</button>
+                <p id="pluggy-product-message" role="status" aria-live="polite"></p>
+            </div>
+        </section>
+        {% elif instance.product_item %}
+        <section class="box box-primary transaction-detail-panel transaction-detail-extra">
+            <div class="box-body">
+                <p>Este produto pertence à compra agrupada “{{ instance.product_purchase.source_description }}”.</p>
+                <a class="btn btn-default" href="{% url 'detail_transaction' instance.product_purchase.anchor_transaction_id %}">Abrir compra agrupadora</a>
+            </div>
+        </section>
+        {% endif %}
 
         {% if 'remover' in request.path %}
         <div class="transaction-detail-notice is-danger" role="alert">
@@ -119,6 +148,8 @@
             <a href="{{ request.META.HTTP_REFERER|default:request.path }}" class="btn"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Voltar</a>
             {% if 'remover' in request.path %}
             <button type="submit" class="btn btn-danger">Excluir lançamento</button>
+            {% elif instance.product_purchase %}
+            <span class="transaction-detail-muted">Produtos editáveis pela compra agrupadora.</span>
             {% else %}
             <a href="{% url urls.update instance.id %}" class="btn btn-primary"><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar lançamento</a>
             {% endif %}
@@ -126,3 +157,8 @@
     </form>
 </article>
 {% endblock content %}
+
+{% block scripts %}
+{{ block.super }}
+<script src="{% static 'js/pages/pluggy-product-items.js' %}"></script>
+{% endblock %}

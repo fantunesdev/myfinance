@@ -106,3 +106,14 @@ main:has(> .transaction-detail) { min-width: 0; }
     .installment-detail-table-heading h2 { margin-left: 0; }
     .installment-detail .transaction-detail-actions { align-items: flex-start; }
 }
+.pluggy-product-line {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+}
+
+.pluggy-product-line label {
+    flex: 1 1 220px;
+}

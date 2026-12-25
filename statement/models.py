@@ -390,6 +390,12 @@ class Transaction(models.Model):
     event_type = models.CharField(max_length=20, blank=True, choices=EVENT_CHOICES, default='unknown')
     source_notification = models.ForeignKey('Notification', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     dream = models.ForeignKey('Dream', null=True, blank=True, related_name='transactions', on_delete=models.SET_NULL)
+    product_purchase = models.ForeignKey(
+        'ProductPurchase', null=True, blank=True, related_name='transactions', on_delete=models.CASCADE
+    )
+    product_item = models.ForeignKey(
+        'ProductPurchaseItem', null=True, blank=True, related_name='transactions', on_delete=models.CASCADE
+    )
 
     def save(self, *args, **kwargs):
         # The statement write and post_save investment synchronization are atomic.
@@ -404,6 +410,36 @@ class Transaction(models.Model):
         """Ordena as transações pela data de lançamento."""
 
         ordering = ['posted_date']
+
+
+class ProductPurchase(models.Model):
+    """Pluggy purchase retained as a zero-value grouping transaction."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='product_purchases')
+    source_account_key = models.CharField(max_length=64)
+    fingerprint = models.CharField(max_length=64, blank=True)
+    source_description = models.CharField(max_length=255)
+    source_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    purchase_date = models.DateField()
+    imported_total = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    card_number = models.ForeignKey(CardNumber, null=True, on_delete=models.PROTECT)
+    installment_count = models.PositiveSmallIntegerField(default=1)
+    first_payment_date = models.DateField()
+    anchor_transaction = models.OneToOneField(
+        Transaction, related_name='anchored_product_purchase', on_delete=models.CASCADE
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ProductPurchaseItem(models.Model):
+    """One manually priced product inside an imported purchase."""
+
+    purchase = models.ForeignKey(ProductPurchase, related_name='items', on_delete=models.CASCADE)
+    description = models.CharField(max_length=255)
+    total_value = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+
+    class Meta:
+        ordering = ['id']
 
 
 class FuelEntry(models.Model):

@@ -404,6 +404,7 @@ def confirm(user, row_id, revision, action, data, *, reconcile_group=True):
     )
     if row.revision != int(revision):
         raise ValidationError("A fonte mudou. Recarregue e revise novamente.")
+    product_group = None
     if action == "unlink" and row.transaction_id:
         projection = ProjectedInstallment.objects.filter(transaction_id=row.transaction_id).first()
         if projection:
@@ -416,12 +417,22 @@ def confirm(user, row_id, revision, action, data, *, reconcile_group=True):
         row.save(update_fields=["transaction", "state", "revision"])
         return row
     if row.state in ("imported", "linked", "ignored"):
-        if action == "link" and reconcile_group and row.transaction_id == int(data["transaction_id"]):
+        is_product_group = bool(row.transaction_id and row.transaction.product_purchase_id)
+        if action == "link" and reconcile_group and not is_product_group and row.transaction_id == int(data["transaction_id"]):
             row.reconciled_count, row.remaining_installments = reconcile_installments(user, row, row.transaction)
-        if action in ('link', 'create') and row.transaction_id and reconcile_group:
+        if action in ('link', 'create') and row.transaction_id and reconcile_group and not is_product_group:
             from .installment_groups import attach_installment_group
             attach_installment_group(row, row.transaction)
         return row
+    if action == "create" and not row.transaction_id:
+        from .product_purchases import find_product_group, group_occurrence
+
+        product_group = find_product_group(row)
+        grouped_occurrence = group_occurrence(product_group, row) if product_group else None
+        if grouped_occurrence:
+            row.transaction, row.state = grouped_occurrence, "imported"
+            row.save(update_fields=["transaction", "state"])
+            return row
     if action == "keep" and row.transaction_id and row.state == "conflict":
         row.state = "linked"
         row.save(update_fields=["state"])
@@ -532,6 +543,17 @@ def confirm(user, row_id, revision, action, data, *, reconcile_group=True):
         from .reconciliation import save_feedback
 
         save_feedback(row, target)
+        product_items = data.get("product_items")
+        if product_items is not None:
+            if data.get("project_remaining"):
+                raise ValidationError("O detalhamento por produtos já cria as parcelas futuras desta compra.")
+            from .product_purchases import create_product_purchase
+
+            purchase_count = total if facts["payment_type"] == "INSTALLMENT" else 1
+            purchase_current = current if facts["payment_type"] == "INSTALLMENT" else 1
+            product_group = create_product_purchase(
+                user, row, target, product_items, purchase_count, purchase_current, due
+            )
         row.transaction, row.state = target, "imported"
         if data.get("project_remaining"):
             if not total or not row.fingerprint:
@@ -572,7 +594,7 @@ def confirm(user, row_id, revision, action, data, *, reconcile_group=True):
     row.save(update_fields=["transaction", "state"])
     if action == "link" and reconcile_group:
         row.reconciled_count, row.remaining_installments = reconcile_installments(user, row, target)
-    if reconcile_group:
+    if reconcile_group and not (action == "create" and product_group):
         from .installment_groups import attach_installment_group
         attach_installment_group(row, target)
     return row

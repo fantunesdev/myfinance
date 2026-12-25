@@ -312,6 +312,35 @@ function renderRow(parent, row) {
     details.className = 'pluggy-options';
     const paymentDate = row.due_date ? null : dateInput(details, 'Vencimento estimado', row.payment_date);
     const project = facts.payment_type === 'INSTALLMENT' ? input(details, 'Projetar parcelas restantes ausentes (estimativa revisável)', false, 'checkbox') : null;
+    const productMode = input(details, 'Detalhar esta compra por produtos', false, 'checkbox');
+    const productsBox = node('div', null, details);
+    productsBox.hidden = true;
+    const productRows = [];
+    function addProduct(description = '', productValue = '') {
+        const line = node('div', null, productsBox);
+        line.className = 'pluggy-product-line';
+        const name = input(line, 'Produto', description);
+        name.maxLength = 255;
+        const amountField = input(line, 'Valor total pago', productValue, 'number');
+        amountField.step = '0.01';
+        amountField.min = '0.01';
+        const remove = button(line, 'Remover produto', async () => {
+            const index = productRows.findIndex((entry) => entry.line === line);
+            if (index >= 0) productRows.splice(index, 1);
+            line.remove();
+        });
+        remove.className = 'btn btn-link';
+        productRows.push({ line, name, amount: amountField });
+    }
+    productMode.addEventListener('change', () => {
+        productsBox.hidden = !productMode.checked;
+        if (project) {
+            project.disabled = productMode.checked;
+            if (productMode.checked) project.checked = false;
+        }
+        if (productMode.checked && !productRows.length) addProduct();
+    });
+    button(productsBox, 'Adicionar produto', async () => addProduct());
     const target = input(details, 'ID do lançamento existente', '', 'number');
     const candidates = node('div', null, details);
     button(details, 'Buscar outros lançamentos semelhantes', async () => {
@@ -350,10 +379,17 @@ function renderRow(parent, row) {
         }
         required(category, 'selecione a categoria.');
         required(subcategory, 'selecione a subcategoria.');
+        const productItems = productMode.checked ? productRows.map(({ name, amount: productAmount }) => {
+            if (!name.value.trim() || !productAmount.value || Number(productAmount.value) <= 0) {
+                throw new Error(`${facts.description}: informe o nome e o valor de cada produto.`);
+            }
+            return { description: name.value.trim(), value: productAmount.value };
+        }) : [];
         return { id: row.id, revision: row.revision, action: 'create', category_id: category.value,
             subcategory_id: subcategory.value, description: description.value, posted_date: isoDate(posted.value),
             value: value.value, payment_date: paymentDate ? isoDate(paymentDate.value) : undefined,
-            distinct_purchase: Boolean(row.matches?.length && chosen.checked), project_remaining: project?.checked || false };
+            distinct_purchase: Boolean(row.matches?.length && chosen.checked), project_remaining: project?.checked || false,
+            product_items: productMode.checked ? productItems : undefined };
     }
     editors.set(row.id, { chosen, tr, extra, data, hasMatches: Boolean(row.matches?.length) });
 }

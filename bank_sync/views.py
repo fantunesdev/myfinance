@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from clients.pluggy.reader import ProbeError
-from statement.models import Card, CardNumber, Category
+from statement.models import Card, CardNumber, Category, ProductPurchase
 from statement.services.core.subcategory import SubcategoryService
 
 from .models import BankConnection, ExternalAccount, ExternalTransaction
@@ -25,6 +25,7 @@ from .services import (
     payment_due_date,
     sync_connection,
 )
+from .product_purchases import replace_product_items
 
 
 def api_errors(view):
@@ -244,6 +245,33 @@ def review(request):
             "remaining_installments": getattr(row, "remaining_installments", 0),
         }
     )
+
+
+@login_required
+@require_GET
+@api_errors
+def product_items(request, group_id):
+    group = ProductPurchase.objects.get(pk=group_id, user=request.user)
+    return JsonResponse({
+        'items': [
+            {'description': item.description, 'value': str(item.total_value)}
+            for item in group.items.all()
+        ],
+        'installment_count': group.installment_count,
+    })
+
+
+@login_required
+@require_POST
+@api_errors
+def update_product_items(request, group_id):
+    group = ProductPurchase.objects.get(pk=group_id, user=request.user)
+    data = body(request)
+    items = data.get('items')
+    if not isinstance(items, list):
+        raise ValidationError('A lista de produtos é inválida.')
+    saved = replace_product_items(group, items)
+    return JsonResponse({'count': len(saved), 'total': str(sum((value for _, value in saved), start=0))})
 
 
 @login_required

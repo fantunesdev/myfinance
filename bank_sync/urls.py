@@ -14,4 +14,6 @@ urlpatterns = [
     path("predict/", views.predict, name="pluggy_predict"),
     path("preference/", views.preference, name="pluggy_preference"),
     path("details/<int:row_id>/", views.details, name="pluggy_details"),
+    path("products/<int:group_id>/", views.product_items, name="pluggy_product_items"),
+    path("products/<int:group_id>/save/", views.update_product_items, name="pluggy_product_items_save"),
 ]

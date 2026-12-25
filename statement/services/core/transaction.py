@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
+from django.core.exceptions import ValidationError
 from django.db import transaction as db_transaction
 from statement.models import Transaction
 from statement.utils.installments import validate_installment_count
@@ -16,6 +17,8 @@ class TransactionService(BaseService):
     @classmethod
     @db_transaction.atomic
     def delete(cls, instance):
+        if instance.product_item_id:
+            raise ValidationError('Remova este produto pela compra agrupadora.')
         from investments.services.transaction import InvestmentTransactionService
         from statement.services.fuel_entries import mark_gap_after
 
@@ -53,6 +56,10 @@ class TransactionService(BaseService):
         Sobrescreve o método 'update' da classe mãe redefinindo o atributo home_screen
         """
         instance = form.save(commit=False)
+        if instance.product_item_id:
+            raise ValidationError('Edite este produto pela compra agrupadora.')
+        if instance.product_purchase_id:
+            instance.value = 0
         previous_count = cls.model.objects.values_list('installments_number', flat=True).get(pk=instance.pk)
         if instance.installments_number != previous_count:
             validate_installment_count(abs(instance.installments_number), allow_zero=True)
@@ -77,6 +84,11 @@ class TransactionService(BaseService):
             instance.fixed = True
         instance.home_screen = cls._set_home_screen(instance)
         instance = super().update(form, instance)
+        if instance.product_purchase_id and not instance.product_item_id:
+            instance.product_purchase.transactions.update(
+                category=instance.category,
+                subcategory=instance.subcategory,
+            )
         if hasattr(form, 'save_fuel_entry'):
             form.save_fuel_entry(instance)
         return instance
