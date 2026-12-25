@@ -17,6 +17,17 @@ ACTIVE = ('submitting', 'queued', 'running')
 TERMINAL = ('succeeded', 'failed', 'interrupted')
 
 
+def invalidate_pending_classifier_suggestions(user_id):
+    """Drop cached Pluggy predictions after a user's classifier model changes."""
+    from bank_sync.models import ExternalTransaction
+
+    ExternalTransaction.objects.filter(
+        account__connection__user_id=user_id,
+        state='new',
+        transaction__isnull=True,
+    ).update(suggestion={})
+
+
 def public_job(job):
     return {
         **job.progress,
@@ -107,6 +118,7 @@ def apply_update(job_id, data):
             if job.operation == 'train':
                 feedbacks.update(**{field: False})
             feedbacks.filter(pk__in=result.get('processed_feedback_ids', [])).update(**{field: True})
+            invalidate_pending_classifier_suggestions(job.user_id)
         job.status = data['status']
         job.revision = revision
         job.progress = {

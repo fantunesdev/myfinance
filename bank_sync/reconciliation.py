@@ -86,12 +86,27 @@ def matching_candidates(row):
     )
 
 
+def has_usable_suggestion(row):
+    suggestion = row.suggestion or {}
+    if suggestion.get("category_id") or suggestion.get("subcategory_id"):
+        return True
+    suggested_description = suggestion.get("description")
+    return bool(
+        suggested_description
+        and suggested_description != row.facts.get("description")
+    )
+
+
 def classify(user, rows, force=False):
     if not AppConfig.get_solo().enable_transaction_classifier:
         return "O TC está desativado; a revisão manual continua disponível."
     client = None
     for row in rows:
-        if row.state != "new" or event_kind(row.facts) != "purchase" or (row.suggestion and not force):
+        if (
+            row.state != "new"
+            or event_kind(row.facts) != "purchase"
+            or (has_usable_suggestion(row) and not force)
+        ):
             continue
         try:
             client = client or TransactionClassifierClient(user)
